@@ -43,11 +43,10 @@ jobs:
           sudo apt-get install -y ninja-build yasm nasm meson pkg-config
           python3.11 -m pip install --upgrade pip pyyaml packaging requests beautifulsoup4 lxml pillow
 
-      - name: Set up Android SDK, NDK, and CMake
-        uses: android-actions/setup-android@v3
-
       - name: Install required Android SDK components
         run: |
+          SDK_BIN=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/cmdline-tools/*/bin | sort -V | tail -n 1)
+          export PATH="$SDK_BIN:$PATH"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
 
