@@ -181,7 +181,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             uButton(
                 TgItem.SPOOF_DEVICE_MODEL,
                 LocaleController.getString(R.string.DrawSpoofDeviceModel),
-                R.drawable.msg_devices,
+                R.drawable.msg2_devices,
                 TgConfig.spoofDeviceModel.ifEmpty { "Default" }
             )
         )

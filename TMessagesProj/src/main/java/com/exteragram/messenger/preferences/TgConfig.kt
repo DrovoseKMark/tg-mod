@@ -2,7 +2,7 @@ package com.exteragram.messenger.preferences
 
 import android.app.Activity
 import android.content.SharedPreferences
-import com.exteragram.messenger.ExteraConfig
+import com.exteragram.messenger.hideArchiveFolder
 import org.telegram.messenger.ApplicationLoader
 
 /**
@@ -73,10 +73,10 @@ object TgConfig {
 
     @JvmStatic
     var hideArchive: Boolean
-        get() = preferences.getBoolean("hideArchive", ExteraConfig.getHideArchiveFolder())
+        get() = preferences.getBoolean("hideArchive", hideArchiveFolder)
         set(value) {
             preferences.edit().putBoolean("hideArchive", value).apply()
-            ExteraConfig.setHideArchiveFolder(value)
+            hideArchiveFolder = value
         }
 
     @JvmStatic
