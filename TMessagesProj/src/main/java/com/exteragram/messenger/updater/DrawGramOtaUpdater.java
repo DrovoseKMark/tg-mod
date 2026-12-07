@@ -168,8 +168,9 @@ public final class DrawGramOtaUpdater {
     ) {
         AlertDialog progressDialog = new AlertDialog.Builder(activity, fragment != null ? fragment.getResourceProvider() : null)
                 .setMessage("Загрузка " + apkName + "...")
-                .setCancelable(false)
                 .create();
+        progressDialog.setCancelable(false);
+        progressDialog.setCanceledOnTouchOutside(false);
         progressDialog.show();
 
         Utilities.globalQueue.postRunnable(() -> {

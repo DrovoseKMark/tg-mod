@@ -352,6 +352,23 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 outline.setOval(0, 0, textureViewSize, textureViewSize);
             }
         });
+        cameraContainer.setClipToOutline(true);
+        cameraContainer.setWillNotDraw(false);
+
+        addView(cameraContainer, new LayoutParams(AndroidUtilities.roundPlayingMessageSize, AndroidUtilities.roundPlayingMessageSize, Gravity.CENTER));
+        addView(flashViews.foregroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
+
+
+        buttonsLayout = new LinearLayout(context);
+        buttonsLayout.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
+        addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.LEFT | Gravity.BOTTOM, 1, 0, 0, 0));
+
+        switchCameraButton = new FlashViews.ImageViewInvertable(context);
+        switchCameraButton.setScaleType(ImageView.ScaleType.CENTER);
+        switchCameraButton.setContentDescription(LocaleController.getString(R.string.AccDescrSwitchCamera));
+        buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44));
         final float[] flipTouchDown = new float[2];
         final boolean[] flipHandled = new boolean[1];
         cameraContainer.setOnTouchListener((v, event) -> {
@@ -370,40 +387,19 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 float dx = event.getX() - flipTouchDown[0];
                 if (Math.abs(dy) > dp(48) && Math.abs(dy) > Math.abs(dx) * 1.4f) {
                     flipHandled[0] = true;
-                    if (switchCameraButton != null) {
-                        switchCameraButton.performClick();
-                    }
+                    switchCameraButton.performClick();
                     return true;
                 }
             } else if (action == MotionEvent.ACTION_UP && !flipHandled[0] && (mode == 0 || mode == 2)) {
                 float dx = event.getX() - flipTouchDown[0];
                 float dy = event.getY() - flipTouchDown[1];
                 if (Math.abs(dx) < dp(12) && Math.abs(dy) < dp(12)) {
-                    if (switchCameraButton != null) {
-                        switchCameraButton.performClick();
-                    }
+                    switchCameraButton.performClick();
                     return true;
                 }
             }
             return false;
         });
-        cameraContainer.setClipToOutline(true);
-        cameraContainer.setWillNotDraw(false);
-
-        addView(cameraContainer, new LayoutParams(AndroidUtilities.roundPlayingMessageSize, AndroidUtilities.roundPlayingMessageSize, Gravity.CENTER));
-        addView(flashViews.foregroundView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
-
-
-        buttonsLayout = new LinearLayout(context);
-        buttonsLayout.setPadding(dp(6), dp(6), dp(6), dp(6));
-
-        buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
-        addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.LEFT | Gravity.BOTTOM, 1, 0, 0, 0));
-
-        switchCameraButton = new FlashViews.ImageViewInvertable(context);
-        switchCameraButton.setScaleType(ImageView.ScaleType.CENTER);
-        switchCameraButton.setContentDescription(LocaleController.getString(R.string.AccDescrSwitchCamera));
-        buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44));
         switchCameraButton.setOnClickListener(v -> {
             if (!isCameraReady() || flipAnimationInProgress) {
                 return;
