@@ -1,14 +1,24 @@
 package com.exteragram.messenger.preferences
 
 import android.view.View
+import android.widget.FrameLayout
 import com.exteragram.messenger.cameraStabilization
 import com.exteragram.messenger.extendedFramesPerSecond
 import com.exteragram.messenger.preferOriginalQuality
+import com.exteragram.messenger.updater.DrawGramOtaUpdater
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.LocaleController
+import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.EditTextBoldCursor
+import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
+import org.telegram.ui.LaunchActivity
 import java.util.ArrayList
 
 class TgPreferencesActivity : BasePreferencesActivity() {
@@ -17,6 +27,15 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         UNLIMITED_FORWARD,
         SKIP_CALL_CONFIRM,
         SHOW_BADGE,
+        SHADOW_CORE,
+
+        HEADER_UI,
+        HIDE_STATUS_BAR,
+        CUSTOM_HEADER_TEXT,
+        HIDE_ARCHIVE,
+        CAMERA_FLIP_MODE,
+        SHADOW_UI,
+
         HEADER_MEDIA,
         MAX_ROUND_QUALITY,
         UNLIMITED_ROUND_DURATION,
@@ -25,6 +44,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         ROUND_60FPS,
         CAMERA_STABILIZATION,
         PREFER_ORIGINAL_STREAM,
+        SHADOW_MEDIA,
+
+        HEADER_DEVICE_OTA,
+        SPOOF_DEVICE_MODEL,
+        OTA_CHECK_NOW,
+        OTA_AUTO_CHECK,
+        OTA_REPO,
+        OTA_TOKEN,
         SHADOW_INFO
     }
 
@@ -54,6 +81,41 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 LocaleController.getString(R.string.TgPreferencesShowBadge),
                 TgConfig.showTgBadge,
                 LocaleController.getString(R.string.TgPreferencesShowBadgeInfo)
+            )
+        )
+        items.add(UItem.asShadow(null))
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.DrawUiHeader)))
+        items.add(
+            uCheck(
+                TgItem.HIDE_STATUS_BAR,
+                LocaleController.getString(R.string.DrawHideStatusBar),
+                TgConfig.hideStatusBar,
+                LocaleController.getString(R.string.DrawHideStatusBarInfo)
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.CUSTOM_HEADER_TEXT,
+                LocaleController.getString(R.string.DrawCustomHeaderText),
+                R.drawable.msg_edit,
+                TgConfig.customHeaderText.ifEmpty { LocaleController.getString(R.string.tgModAppName) }
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.HIDE_ARCHIVE,
+                LocaleController.getString(R.string.DrawHideArchive),
+                TgConfig.hideArchive,
+                LocaleController.getString(R.string.DrawHideArchiveInfo)
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.CAMERA_FLIP_MODE,
+                LocaleController.getString(R.string.DrawCameraFlipMode),
+                R.drawable.msg_camera,
+                getCameraFlipModeLabel()
             )
         )
         items.add(UItem.asShadow(null))
@@ -112,6 +174,48 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 preferOriginalQuality
             )
         )
+        items.add(UItem.asShadow(null))
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.DrawSpoofDeviceHeader)))
+        items.add(
+            uButton(
+                TgItem.SPOOF_DEVICE_MODEL,
+                LocaleController.getString(R.string.DrawSpoofDeviceModel),
+                R.drawable.msg_devices,
+                TgConfig.spoofDeviceModel.ifEmpty { "Default" }
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.OTA_CHECK_NOW,
+                LocaleController.getString(R.string.DrawOtaCheckNow),
+                R.drawable.msg_download,
+                BuildVars.BUILD_VERSION_STRING
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.OTA_AUTO_CHECK,
+                LocaleController.getString(R.string.DrawOtaAutoCheck),
+                TgConfig.autoCheckOta
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.OTA_REPO,
+                LocaleController.getString(R.string.DrawOtaRepo),
+                R.drawable.msg_link2,
+                TgConfig.otaRepo
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.OTA_TOKEN,
+                LocaleController.getString(R.string.DrawOtaToken),
+                R.drawable.msg_secret,
+                if (TgConfig.otaToken.isEmpty()) "—" else "••••••"
+            )
+        )
         items.add(
             UItem.asShadow(
                 LocaleController.getString(R.string.TgPreferencesPlaceholderInfo) +
@@ -119,6 +223,13 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                     LocaleController.formatString(R.string.TgPreferencesVersionInfo, BuildVars.BUILD_VERSION_STRING)
             )
         )
+    }
+
+    private fun getCameraFlipModeLabel(): String = when (TgConfig.cameraFlipGestureMode) {
+        1 -> LocaleController.getString(R.string.DrawCameraFlipSwipeOnly)
+        2 -> LocaleController.getString(R.string.DrawCameraFlipTapOnly)
+        3 -> LocaleController.getString(R.string.DrawCameraFlipButtonOnly)
+        else -> LocaleController.getString(R.string.DrawCameraFlipTapAndSwipe)
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
@@ -133,6 +244,24 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.SHOW_BADGE -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.showTgBadge = !TgConfig.showTgBadge
             }
+            TgItem.HIDE_STATUS_BAR -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.hideStatusBar = !TgConfig.hideStatusBar
+                (parentActivity as? LaunchActivity)?.applyDrawGramStatusBarVisibility()
+            }
+            TgItem.CUSTOM_HEADER_TEXT -> showInputDialog(
+                title = LocaleController.getString(R.string.DrawCustomHeaderText),
+                subtitle = LocaleController.getString(R.string.DrawCustomHeaderTextInfo),
+                currentValue = TgConfig.customHeaderText
+            ) { value ->
+                TgConfig.customHeaderText = value
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+                listView?.adapter?.update(true)
+            }
+            TgItem.HIDE_ARCHIVE -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.hideArchive = !TgConfig.hideArchive
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload)
+            }
+            TgItem.CAMERA_FLIP_MODE -> showCameraFlipDialog()
             TgItem.MAX_ROUND_QUALITY -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.maxRoundVideoQuality = !TgConfig.maxRoundVideoQuality
             }
@@ -154,7 +283,109 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.PREFER_ORIGINAL_STREAM -> toggleBooleanSettingAndRefresh(item) {
                 preferOriginalQuality = !preferOriginalQuality
             }
+            TgItem.SPOOF_DEVICE_MODEL -> showInputDialog(
+                title = LocaleController.getString(R.string.DrawSpoofDeviceModel),
+                subtitle = LocaleController.getString(R.string.DrawSpoofDeviceModelInfo),
+                currentValue = TgConfig.spoofDeviceModel
+            ) { value ->
+                TgConfig.spoofDeviceModel = value
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    "Модель сохранена. Перезапустите клиент или войдите заново для применения на сервере."
+                ).show()
+                listView?.adapter?.update(true)
+            }
+            TgItem.OTA_CHECK_NOW -> {
+                parentActivity?.let { DrawGramOtaUpdater.checkForUpdates(it, this, false) }
+            }
+            TgItem.OTA_AUTO_CHECK -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.autoCheckOta = !TgConfig.autoCheckOta
+            }
+            TgItem.OTA_REPO -> showInputDialog(
+                title = LocaleController.getString(R.string.DrawOtaRepo),
+                subtitle = "owner/repo (например DrovoseKMark/tg-mod)",
+                currentValue = TgConfig.otaRepo
+            ) { value ->
+                TgConfig.otaRepo = value
+                listView?.adapter?.update(true)
+            }
+            TgItem.OTA_TOKEN -> showInputDialog(
+                title = LocaleController.getString(R.string.DrawOtaToken),
+                subtitle = "Оставьте пустым для публичного репозитория",
+                currentValue = TgConfig.otaToken
+            ) { value ->
+                TgConfig.otaToken = value
+                listView?.adapter?.update(true)
+            }
             else -> Unit
         }
+    }
+
+    private fun showCameraFlipDialog() {
+        val context = parentActivity ?: return
+        val options = arrayOf(
+            LocaleController.getString(R.string.DrawCameraFlipTapAndSwipe),
+            LocaleController.getString(R.string.DrawCameraFlipSwipeOnly),
+            LocaleController.getString(R.string.DrawCameraFlipTapOnly),
+            LocaleController.getString(R.string.DrawCameraFlipButtonOnly)
+        )
+        showDialog(
+            AlertDialog.Builder(context, resourceProvider)
+                .setTitle(LocaleController.getString(R.string.DrawCameraFlipMode))
+                .setItems(options) { _, which ->
+                    TgConfig.cameraFlipGestureMode = which
+                    listView?.adapter?.update(true)
+                }
+                .create()
+        )
+    }
+
+    private fun showInputDialog(
+        title: String,
+        subtitle: String,
+        currentValue: String,
+        onSave: (String) -> Unit
+    ) {
+        val context = parentActivity ?: return
+        val editText = EditTextBoldCursor(context).apply {
+            setText(currentValue)
+            setSelection(currentValue.length)
+            setTextSize(16f)
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText))
+            setSingleLine(true)
+            background = Theme.createEditTextDrawable(context, true)
+        }
+        val container = FrameLayout(context).apply {
+            addView(
+                editText,
+                LayoutHelper.createFrame(
+                    LayoutHelper.MATCH_PARENT,
+                    LayoutHelper.WRAP_CONTENT.toFloat(),
+                    0,
+                    24f,
+                    8f,
+                    24f,
+                    8f
+                )
+            )
+        }
+        val dialog = AlertDialog.Builder(context, resourceProvider)
+            .setTitle(title)
+            .setMessage(subtitle)
+            .setView(container)
+            .setPositiveButton(LocaleController.getString(R.string.Save)) { _, _ ->
+                onSave(editText.text?.toString()?.trim() ?: "")
+            }
+            .setNeutralButton(LocaleController.getString(R.string.DrawLocalNameReset)) { _, _ ->
+                onSave("")
+            }
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+            .create()
+        showDialog(dialog)
+        AndroidUtilities.runOnUIThread({
+            editText.requestFocus()
+            AndroidUtilities.showKeyboard(editText)
+        }, 120)
     }
 }

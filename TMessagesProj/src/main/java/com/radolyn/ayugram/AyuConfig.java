@@ -50,6 +50,7 @@ public class AyuConfig {
     public static String editedMarkText;
     public static boolean showFromChannel;
     public static boolean regexFiltersInChats;
+    public static boolean fadeDeletedMessages;
 
     private static ArrayList<RegexFilter> regexFilters;
     private static final Gson gson = new Gson();
@@ -114,6 +115,7 @@ public class AyuConfig {
             editedMarkText = preferences.getString("editedMarkText", "");
             showFromChannel = preferences.getBoolean("showFromChannel", true);
             regexFiltersInChats = preferences.getBoolean("regexFiltersInChats", false);
+            fadeDeletedMessages = preferences.getBoolean("fadeDeletedMessages", true);
 
             loadRegexFiltersLocked();
             configLoaded = true;

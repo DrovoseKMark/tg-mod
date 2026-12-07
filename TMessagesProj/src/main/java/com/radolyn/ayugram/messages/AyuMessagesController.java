@@ -2,6 +2,7 @@ package com.radolyn.ayugram.messages;
 
 import android.text.TextUtils;
 
+import com.exteragram.messenger.preferences.TgConfig;
 import com.radolyn.ayugram.AyuConfig;
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.AyuUtils;
@@ -49,6 +50,9 @@ public class AyuMessagesController {
 
     public void onMessageDeleted(AyuSavePreferences prefs) {
         if (prefs == null || prefs.getMessage() == null || !AyuConfig.saveDeletedMessages) {
+            return;
+        }
+        if (TgConfig.isPeerMuted(prefs.getDialogId())) {
             return;
         }
         if (prefs.isBot() && !AyuConfig.isSaveDeletedMessageForBots()) {
@@ -209,6 +213,30 @@ public class AyuMessagesController {
     public DeletedMessageFull getMessage(int accountId, long dialogId, int messageId) {
         long userId = UserConfig.getInstance(accountId).getClientUserId();
         return AyuData.getDeletedMessageDao().getMessage(userId, dialogId, messageId);
+    }
+
+    public boolean hasDeletedMessages(int accountId, long dialogId) {
+        if (!AyuConfig.saveDeletedMessages || TgConfig.isPeerMuted(dialogId)) {
+            return false;
+        }
+        long userId = UserConfig.getInstance(accountId).getClientUserId();
+        return AyuData.getDeletedMessageDao().hasMessagesForDialog(userId, dialogId);
+    }
+
+    public TLRPC.TL_message getLastDeletedMessage(int accountId, long dialogId) {
+        if (!AyuConfig.saveDeletedMessages || TgConfig.isPeerMuted(dialogId)) {
+            return null;
+        }
+        long userId = UserConfig.getInstance(accountId).getClientUserId();
+        DeletedMessageFull full = AyuData.getDeletedMessageDao().getLastMessage(userId, dialogId);
+        if (full == null || full.message == null) {
+            return null;
+        }
+        TLRPC.TL_message tlMsg = AyuMessageUtils.map(full, accountId);
+        if (tlMsg != null && !TextUtils.isEmpty(tlMsg.attachPath) && tlMsg.media != null) {
+            tlMsg.attachPath = full.message.mediaPath;
+        }
+        return tlMsg;
     }
 
     public List<EditedMessage> getRevisions(int accountId, long dialogId, int messageId) {

@@ -1358,17 +1358,17 @@
   <string name="MaximumReactionsGroupValue_other">%d реакций на сообщение</string>
   <string name="MaximumReactionsGroupInfo">Ограничьте количество разных реакций, которые можно поставить на сообщение, включая уже отправленные.</string>
   <!-- TG Mod и Сторонние настройки -->
-  <string name="tgModAppName" translatable="false">TG Mod</string>
-  <string name="ThirdPartyPreferences">Сторонние настройки</string>
-  <string name="ThirdPartyPreferencesSubtitle" translatable="false">exteraGram + AyuGram</string>
-  <string name="TgPreferences" translatable="false">TG</string>
-  <string name="TgPreferencesTitle">Настройки TG</string>
-  <string name="TgPreferencesHeader">Мои настройки</string>
-  <string name="TgPreferencesPlaceholderTitle">Личный раздел TG Mod</string>
-  <string name="TgPreferencesPlaceholderInfo">Раздел готов под ваши собственные функции и переключатели. Новые опции удобно добавлять через TgConfig и TgPreferencesActivity.</string>
-  <string name="TgPreferencesShowBadge">Показывать статус в настройках</string>
-  <string name="TgPreferencesShowBadgeInfo">Пример пользовательской настройки в TgConfig для быстрого расширения своего раздела.</string>
-  <string name="TgPreferencesVersionInfo">База: exteraGram %1$s + функции AyuGram + плагины eTG</string>
+  <string name="tgModAppName" translatable="false">DrawGram</string>
+  <string name="ThirdPartyPreferences" translatable="false">exteraGram</string>
+  <string name="ThirdPartyPreferencesSubtitle" translatable="false">Общие, внешний вид, чаты</string>
+  <string name="TgPreferences" translatable="false">DrawGram</string>
+  <string name="TgPreferencesTitle">Настройки DrawGram</string>
+  <string name="TgPreferencesHeader">Функции DrawGram</string>
+  <string name="TgPreferencesPlaceholderTitle">Раздел DrawGram</string>
+  <string name="TgPreferencesPlaceholderInfo">Настройки интерфейса, камер, команд чата, подмены устройства и OTA-обновлений.</string>
+  <string name="TgPreferencesShowBadge">Показывать статус DrawGram</string>
+  <string name="TgPreferencesShowBadgeInfo">Показывать значок статуса DrawGram в настройках.</string>
+  <string name="TgPreferencesVersionInfo">DrawGram %1$s · exteraGram + AyuGram</string>
   <string name="TgUnlimitedForward">Пересылка без лимита</string>
   <string name="TgUnlimitedForwardInfo">Снимает ограничение на выбор и пересылку более 100 сообщений за раз.</string>
   <string name="TgSkipCallConfirmation">Звонки из чата без подтверждения</string>
@@ -1422,7 +1422,7 @@
   <string name="ShowKillButtonInDrawer">Перезапуск в боковом меню</string>
   <string name="KeepAliveService">Фоновый сервис (Keep-Alive)</string>
   <string name="KeepAliveServiceInfo">Поддерживает соединение в фоне через постоянное уведомление.</string>
-  <string name="KeepAliveServiceTitle">Фоновый сервис TG Mod</string>
+  <string name="KeepAliveServiceTitle">Фоновый сервис DrawGram</string>
   <string name="CustomizationHeader">Внешний вид</string>
   <string name="DeletedMarkText">Метка удаления</string>
   <string name="EditedMarkText">Метка редактирования</string>
@@ -1456,4 +1456,36 @@
   <string name="AyuSavedMediaFolder" translatable="false">Saved Attachments</string>
   <string name="AyuOpenOriginal">Открыть оригинал</string>
   <string name="AyuNoHistoryForMessage">Для этого сообщения нет сохранённой истории.</string>
+  <string name="DrawOtaToken">Токен GitHub (для приватного репо)</string>
+  <string name="DrawLocalNameReset">Сбросить</string>
+  <string name="DrawOtaCheckNow">Проверить OTA-обновления</string>
+  <string name="DrawSpamStarted">Спам запущен</string>
+  <string name="DrawDeleteMyMessages">Удалить все мои сообщения</string>
+  <string name="DrawCameraFlipTapOnly">Только тап по кружку</string>
+  <string name="DrawHideArchiveInfo">Убирает Архив из списка чатов и при потягивании вниз.</string>
+  <string name="AyuDeletedStyleInfo">Приглушать удалённые сообщения и подсвечивать метку удаления как в оригинальном AyuGram.</string>
+  <string name="DrawCameraFlipTapAndSwipe">Тап и свайп вверх/вниз</string>
+  <string name="AyuDeletedStyle">Стиль и затемнение удалённых</string>
+  <string name="DrawCustomHeaderTextInfo">Текст вверху вместо DrawGram (оставьте пустым для стандартного).</string>
+  <string name="DrawOtaAutoCheck">Проверять OTA при запуске</string>
+  <string name="DrawDeleteMyMessagesConfirm">Удалить все ваши исходящие сообщения в этом чате для всех?</string>
+  <string name="DrawCustomHeaderText">Свой заголовок списка чатов</string>
+  <string name="DrawDeleteMyMessagesDone">Удалено исходящих сообщений: %1$d.</string>
+  <string name="DrawSpoofDeviceModelInfo">Применяется при входе/переподключении (напр. Nokia 3310). Пусто — реальное устройство.</string>
+  <string name="DrawCameraFlipSwipeOnly">Только свайп вверх/вниз</string>
+  <string name="DrawLocalNameHint">Локальное имя (видите только вы)</string>
+  <string name="DrawOtaRepo">Репозиторий OTA (GitHub)</string>
+  <string name="DrawHideArchive">Полностью скрыть Архив</string>
+  <string name="DrawHideStatusBar">Скрывать верхний статус-бар</string>
+  <string name="DrawCameraFlipMode">Переключение камеры кружка</string>
+  <string name="DrawPoweredBy" translatable="false">Powered by DrovoseK</string>
+  <string name="DrawCameraFlipButtonOnly">Только кнопка</string>
+  <string name="DrawMuteEnabled">Автоудаление (.мьют) включено на %1$d мин</string>
+  <string name="DrawUiHeader">Интерфейс и чаты</string>
+  <string name="DrawMuteDisabled">Автоудаление (.мьют) выключено</string>
+  <string name="DrawHideStatusBarInfo">Скрывать время, заряд батареи и Wi-Fi вверху экрана внутри приложения.</string>
+  <string name="DrawSpoofDeviceModel">Модель устройства для серверов Telegram</string>
+  <string name="DrawLocalNameSet">Задать локальное имя</string>
+  <string name="DrawSpamStopped">Спам остановлен</string>
+  <string name="DrawSpoofDeviceHeader">Устройство и OTA-обновления</string>
 </resources>

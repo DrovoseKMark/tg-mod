@@ -1909,6 +1909,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int forward = 11;
     private final static int forward_noquote = 96;
     private final static int export_image = 97;
+    private final static int delete_my_messages = 98;
     private final static int delete = 12;
     private final static int chat_enc_timer = 13;
     private final static int chat_menu_attach = 14;
@@ -4299,6 +4300,8 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     showDialog(AlertsCreator.createTTLAlert(getParentActivity(), currentEncryptedChat, themeDelegate).create());
+                } else if (id == delete_my_messages) {
+                    com.exteragram.messenger.preferences.DrawGramChatCommands.confirmAndDeleteAllMyMessages(currentAccount, dialog_id, getTopicId(), ChatActivity.this);
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -4894,6 +4897,9 @@ public class ChatActivity extends BaseFragment implements
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
+                if (currentEncryptedChat == null && (currentUser == null || !currentUser.self) && (currentChat == null || currentChat.megagroup || !ChatObject.isChannel(currentChat))) {
+                    headerItem.lazilyAddSubItem(delete_my_messages, R.drawable.msg_delete, LocaleController.getString(R.string.DrawDeleteMyMessages));
+                }
             }
             boolean addedSettings = false;
             if (!isTopic) {

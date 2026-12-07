@@ -2914,6 +2914,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                                     }
                                                     getMessagesStorage().updateMessageStateAndId(newMsgObj1.random_id, MessageObject.getPeerId(peer_id), oldId, newMsgObj1.id, 0, false, scheduleDate != 0 ? 1 : 0, message.quick_reply_shortcut_id);
                                                     getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, message.quick_reply_shortcut_id);
+                                                    com.exteragram.messenger.preferences.DrawGramChatCommands.handleMutedMessageIfNeeded(currentAccount, newMsgObj1);
                                                     if (MessageObject.isEphemeralAndNotWelcome(newMsgObj1)) {
                                                         final long dialogId = MessageObject.getPeerId(newMsgObj1.peer_id);
                                                         final ArrayList<Integer> messagesToDelete = new ArrayList<>(1);
@@ -4471,6 +4472,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private final PluginsHooks hooks = PluginsController.getInstance();
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        if (com.exteragram.messenger.preferences.DrawGramChatCommands.handleOutgoingCommand(currentAccount, sendMessageParams)) {
+            return;
+        }
         SendMessageParams modifiedParams = hooks.executeSendMessageHook(currentAccount, sendMessageParams);
         if (modifiedParams != null) {
             sendMessageParams = modifiedParams;
@@ -8068,6 +8072,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 }
                                 getMessagesStorage().updateMessageStateAndId(newMsgObj.random_id, MessageObject.getPeerId(newMsgObj.peer_id), oldId, newMsgObj.id, 0, false, mode, newMsgObj.quick_reply_shortcut_id);
                                 getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, newMsgObj.quick_reply_shortcut_id);
+                                com.exteragram.messenger.preferences.DrawGramChatCommands.handleMutedMessageIfNeeded(currentAccount, newMsgObj);
                                 if (MessageObject.isEphemeralAndNotWelcome(newMsgObj)) {
                                     final long dialogId = MessageObject.getPeerId(newMsgObj.peer_id);
                                     final ArrayList<Integer> messagesToDelete = new ArrayList<>(1);

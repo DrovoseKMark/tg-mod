@@ -23,6 +23,7 @@ import com.exteragram.messenger.feed.FeedRequestNormalizer;
 import com.exteragram.messenger.security.SensitivePaymentForms;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.radolyn.ayugram.AyuConfig;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
 import com.radolyn.ayugram.utils.AyuState;
@@ -243,6 +244,10 @@ public class ConnectionsManager extends BaseController {
             systemLangCode = LocaleController.getSystemLocaleStringIso639().toLowerCase();
             langCode = LocaleController.getLocaleStringIso639().toLowerCase();
             deviceModel = Build.MANUFACTURER + Build.MODEL;
+            String spoofedDevice = TgConfig.getSpoofDeviceModel();
+            if (!TextUtils.isEmpty(spoofedDevice)) {
+                deviceModel = spoofedDevice;
+            }
             PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
             appVersion = pInfo.versionName + " (" + pInfo.versionCode + ")";
             if (BuildVars.DEBUG_PRIVATE_VERSION) {

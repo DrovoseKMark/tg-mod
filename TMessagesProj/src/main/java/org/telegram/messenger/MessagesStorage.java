@@ -10793,6 +10793,9 @@ public class MessagesStorage extends BaseController {
                 if (cursor.next()) {
                     exists = cursor.intValue(0) != 0;
                 }
+                if (!exists && AyuConfig.saveDeletedMessages && AyuMessagesController.getInstance().hasDeletedMessages(currentAccount, did)) {
+                    exists = true;
+                }
 
             } catch (Exception e) {
                 checkSQLException(e);
@@ -15528,6 +15531,17 @@ public class MessagesStorage extends BaseController {
                     dialogs.messages.add(message);
 
                     addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
+                } else if (AyuConfig.saveDeletedMessages) {
+                    TLRPC.TL_message deletedFallback = AyuMessagesController.getInstance().getLastDeletedMessage(currentAccount, dialogId);
+                    if (deletedFallback != null) {
+                        dialog.top_message = deletedFallback.id;
+                        if (deletedFallback.date > 0) {
+                            dialog.last_message_date = deletedFallback.date;
+                        }
+                        deletedFallback.dialog_id = dialog.id;
+                        dialogs.messages.add(deletedFallback);
+                        addUsersAndChatsFromMessage(deletedFallback, usersToLoad, chatsToLoad, null);
+                    }
                 }
                 if (!DialogObject.isEncryptedDialog(dialogId)) {
                     if (dialog.read_inbox_max_id > dialog.top_message) {

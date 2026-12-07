@@ -29,6 +29,13 @@ public interface DeletedMessageDao {
     @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND groupedId = :groupedId")
     List<DeletedMessageFull> getMessagesGrouped(long userId, long dialogId, long groupedId);
 
+    @Transaction
+    @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId ORDER BY messageId DESC LIMIT 1")
+    DeletedMessageFull getLastMessage(long userId, long dialogId);
+
+    @Query("SELECT EXISTS(SELECT 1 FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId)")
+    boolean hasMessagesForDialog(long userId, long dialogId);
+
     @Query("SELECT EXISTS(SELECT 1 FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND topicId = :topicId AND messageId = :messageId)")
     boolean exists(long userId, long dialogId, long topicId, int messageId);
 

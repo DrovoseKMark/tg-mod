@@ -37,6 +37,7 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
         KEEP_ALIVE_SERVICE,
         DELETED_MARK_TEXT,
         EDITED_MARK_TEXT,
+        FADE_DELETED_MESSAGES,
         SHOW_FROM_CHANNEL,
         CLEAR_DATABASE
     }
@@ -104,6 +105,14 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
                 LocaleController.getString(R.string.EditedMarkText),
                 R.drawable.msg_edit,
                 AyuConfig.getEditedMark()
+            )
+        )
+        items.add(
+            uCheck(
+                AyuItem.FADE_DELETED_MESSAGES,
+                LocaleController.getString(R.string.AyuDeletedStyle),
+                AyuConfig.fadeDeletedMessages,
+                LocaleController.getString(R.string.AyuDeletedStyleInfo)
             )
         )
         items.add(uCheck(AyuItem.SHOW_FROM_CHANNEL, LocaleController.getString(R.string.ShowFromChannel), AyuConfig.showFromChannel))
@@ -197,6 +206,10 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
                 AyuConfig.editedMarkText = value
                 AyuConfig.putString("editedMarkText", value)
                 listView?.adapter?.update(true)
+            }
+            AyuItem.FADE_DELETED_MESSAGES -> toggleBooleanSettingAndRefresh(item) {
+                AyuConfig.fadeDeletedMessages = !AyuConfig.fadeDeletedMessages
+                AyuConfig.putBoolean("fadeDeletedMessages", AyuConfig.fadeDeletedMessages)
             }
             AyuItem.SHOW_FROM_CHANNEL -> toggleBooleanSettingAndRefresh(item) {
                 AyuConfig.showFromChannel = !AyuConfig.showFromChannel

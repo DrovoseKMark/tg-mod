@@ -853,6 +853,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         items.add(SettingCell.Factory.of(-1, 0xFFE83030, 0xFFE83030, Theme.isCurrentThemeMonet() ? R.drawable.ic_foreground_solid : R.drawable.ic_foreground, getString(R.string.ThirdPartyPreferences), getString(R.string.ThirdPartyPreferencesSubtitle)));
+        items.add(SettingCell.Factory.of(-3, 0xFF8E44AD, 0xFF8E44AD, R.drawable.ayu_ghost, getString(R.string.AyuPreferences), getString(R.string.AyuPreferencesSubtitle)));
         items.add(SettingCell.Factory.of(-2, 0xFF2B87F5, 0xFF2B87F5, R.drawable.msg_settings_old, getString(R.string.TgPreferences), getString(R.string.TgPreferencesHeader)));
 
         items.add(UItem.asShadow(null));
@@ -994,6 +995,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         switch (item.id) {
             case -1:
                 presentSettingFragment(new MainPreferencesActivity());
+                break;
+            case -3:
+                presentSettingFragment(new com.exteragram.messenger.preferences.AyuPreferencesActivity());
                 break;
             case -2:
                 presentSettingFragment(new com.exteragram.messenger.preferences.TgPreferencesActivity());

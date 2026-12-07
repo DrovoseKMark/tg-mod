@@ -79,6 +79,10 @@ public class UserObject {
         if (user == null || isDeleted(user)) {
             return LocaleController.getString(R.string.HiddenName);
         }
+        String localName = com.exteragram.messenger.preferences.TgConfig.getLocalName(user.id);
+        if (!TextUtils.isEmpty(localName)) {
+            return localName;
+        }
         String name = AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(ContactsController.formatName(user.first_name, user.last_name)));
         return name.length() != 0 || TextUtils.isEmpty(user.phone) ? name : PhoneFormat.getInstance().format("+" + user.phone);
     }
@@ -130,6 +134,10 @@ public class UserObject {
     public static String getFirstName(TLRPC.User user, boolean allowShort) {
         if (user == null || isDeleted(user)) {
             return "DELETED";
+        }
+        String localName = com.exteragram.messenger.preferences.TgConfig.getLocalName(user.id);
+        if (!TextUtils.isEmpty(localName)) {
+            return localName;
         }
         String name = user.first_name;
         if (TextUtils.isEmpty(name)) {

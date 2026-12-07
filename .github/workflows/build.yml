@@ -19,6 +19,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository with submodules
@@ -52,6 +54,8 @@ jobs:
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
 
       - name: Prepare signing keystore and API_KEYS
         env:
@@ -95,7 +99,7 @@ jobs:
             "$KEY_ALIAS" \
             "$KEY_PASS" > API_KEYS
 
-      - name: Build Full Release APK
+      - name: Build Lite Release APK
         env:
           BUILD_PYTHON: python3.11
           GRADLE_OPTS: "-Xmx6g -XX:+HeapDumpOnOutOfMemoryError"
@@ -103,15 +107,27 @@ jobs:
           chmod +x gradlew
           FLAVOR="${{ github.event.inputs.flavor || 'arm64' }}"
           if [ "$FLAVOR" = "afat" ]; then
-            TASK=":TMessagesProj:assembleFullAfatRelease"
+            TASK=":TMessagesProj:assembleLiteAfatRelease"
           else
-            TASK=":TMessagesProj:assembleFullArm64Release"
+            TASK=":TMessagesProj:assembleLiteArm64Release"
           fi
           ./gradlew "$TASK" --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TG-Mod-${{ github.event.inputs.flavor || 'arm64' }}-full-release
+          name: DrawGram-${{ github.event.inputs.flavor || 'arm64' }}-lite-release
           path: TMessagesProj/build/outputs/apk/**/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release for OTA
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v13.2.2-${{ github.run_number }}
+          name: DrawGram v13.2.2 (#${{ github.run_number }})
+          body: |
+            DrawGram build #${{ github.run_number }} (commit ${{ github.sha }})
+          files: |
+            TMessagesProj/build/outputs/apk/**/*.apk
+          make_latest: true

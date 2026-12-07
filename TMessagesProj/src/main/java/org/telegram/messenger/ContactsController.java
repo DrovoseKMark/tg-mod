@@ -32,6 +32,7 @@ import androidx.annotation.NonNull;
 import androidx.collection.LongSparseArray;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import com.exteragram.messenger.preferences.TgConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -3081,7 +3082,8 @@ public class ContactsController extends BaseController {
         if (object instanceof TLRPC.User user) {
             return formatName(user);
         } else if (object instanceof TLRPC.Chat chat) {
-            return chat.title;
+            String localChatName = TgConfig.getLocalName(-chat.id);
+            return !TextUtils.isEmpty(localChatName) ? localChatName : chat.title;
         } else {
             return LocaleController.getString(R.string.HiddenName);
         }
@@ -3091,6 +3093,10 @@ public class ContactsController extends BaseController {
     public static String formatName(TLRPC.User user) {
         if (user == null) {
             return "";
+        }
+        String localName = TgConfig.getLocalName(user.id);
+        if (!TextUtils.isEmpty(localName)) {
+            return localName;
         }
         return formatName(user.first_name, user.last_name, 0);
     }

@@ -68,7 +68,9 @@ import com.exteragram.messenger.camera.CameraDebugUtils;
 import com.exteragram.messenger.camera.CameraXSession;
 import com.exteragram.messenger.camera.InstantCameraZoomSlider;
 import com.exteragram.messenger.camera.RoundVideoEncoder;
+import com.exteragram.messenger.camera.RoundVideoSplitter;
 import com.exteragram.messenger.camera.RoundVideoUiHelper;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.CameraType;
 import com.exteragram.messenger.VideoMessagesCamera;
 import com.exteragram.messenger.debug.DebugOverlayView;
@@ -350,10 +352,37 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 outline.setOval(0, 0, textureViewSize, textureViewSize);
             }
         });
+        final float[] flipTouchDown = new float[2];
+        final boolean[] flipHandled = new boolean[1];
         cameraContainer.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            int action = event.getActionMasked();
+            int mode = TgConfig.getCameraFlipGestureMode();
+            if (action == MotionEvent.ACTION_DOWN) {
+                flipTouchDown[0] = event.getX();
+                flipTouchDown[1] = event.getY();
+                flipHandled[0] = false;
                 if (cameraXSession != null) {
                     cameraXSession.focusToPoint(event.getX(), event.getY(), v.getWidth(), v.getHeight());
+                }
+                return mode != 3;
+            } else if (action == MotionEvent.ACTION_MOVE && !flipHandled[0] && (mode == 0 || mode == 1)) {
+                float dy = event.getY() - flipTouchDown[1];
+                float dx = event.getX() - flipTouchDown[0];
+                if (Math.abs(dy) > dp(48) && Math.abs(dy) > Math.abs(dx) * 1.4f) {
+                    flipHandled[0] = true;
+                    if (switchCameraButton != null) {
+                        switchCameraButton.performClick();
+                    }
+                    return true;
+                }
+            } else if (action == MotionEvent.ACTION_UP && !flipHandled[0] && (mode == 0 || mode == 2)) {
+                float dx = event.getX() - flipTouchDown[0];
+                float dy = event.getY() - flipTouchDown[1];
+                if (Math.abs(dx) < dp(12) && Math.abs(dy) < dp(12)) {
+                    if (switchCameraButton != null) {
+                        switchCameraButton.performClick();
+                    }
+                    return true;
                 }
             }
             return false;
@@ -2780,7 +2809,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             encoderFinishRequested = true;
             encoderSend = send;
             encoderSendOptions = sendOptions;
-            if (send == ENCODER_SEND_SEND) {
+            boolean needsSplit = TgConfig.getUnlimitedRoundVideoDuration() && recordedTime > RoundVideoSplitter.MAX_SINGLE_ROUND_DURATION_MS;
+            if (send == ENCODER_SEND_SEND && !needsSplit) {
                 AndroidUtilities.runOnUIThread(() -> sendMediaBeforeDone(sendOptions));
             }
         }
@@ -2930,7 +2960,44 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                         entry.ttl = sendOptions.ttl;
                         entry.effectId = sendOptions.effectId;
                     }
-                    delegate.sendMedia(entry, info, sendOptions == null || sendOptions.notify, sendOptions != null ? sendOptions.scheduleDate : 0, sendOptions != null ? sendOptions.scheduleRepeatPeriod : 0, false, sendOptions != null ? sendOptions.stars : 0);
+                    boolean needsSplit = TgConfig.getUnlimitedRoundVideoDuration() && recordedTime > RoundVideoSplitter.MAX_SINGLE_ROUND_DURATION_MS;
+                    if (needsSplit) {
+                        FileLoader.getInstance(currentAccount).cancelFileUpload(videoFile.getAbsolutePath(), false);
+                        final int resSize = Math.min(640, SystemUtils.getRoundVideoResolution());
+                        final int fps = encoderFrameRate;
+                        final Bitmap firstThumb = firstFrameThumb;
+                        firstFrameThumb = null;
+                        Utilities.globalQueue.postRunnable(() -> {
+                            java.util.List<RoundVideoSplitter.Segment> segments = RoundVideoSplitter.splitIfNeeded(videoFile, RoundVideoSplitter.MAX_SINGLE_ROUND_DURATION_MS);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                for (int i = 0; i < segments.size(); i++) {
+                                    RoundVideoSplitter.Segment seg = segments.get(i);
+                                    VideoEditedInfo segInfo = new VideoEditedInfo();
+                                    segInfo.startTime = -1;
+                                    segInfo.endTime = -1;
+                                    segInfo.roundVideo = true;
+                                    segInfo.notReadyYet = false;
+                                    segInfo.framerate = fps;
+                                    segInfo.resultWidth = segInfo.originalWidth = resSize;
+                                    segInfo.resultHeight = segInfo.originalHeight = resSize;
+                                    segInfo.originalPath = seg.file.getAbsolutePath();
+                                    segInfo.estimatedDuration = seg.durationMs;
+                                    segInfo.estimatedSize = Math.max(1L, seg.file.length());
+                                    if (i == 0 && firstThumb != null) {
+                                        segInfo.thumb = firstThumb;
+                                    }
+                                    MediaController.PhotoEntry segEntry = new MediaController.PhotoEntry(0, 0, 0, seg.file.getAbsolutePath(), 0, true, 0, 0, 0);
+                                    if (sendOptions != null) {
+                                        segEntry.ttl = sendOptions.ttl;
+                                        segEntry.effectId = sendOptions.effectId;
+                                    }
+                                    delegate.sendMedia(segEntry, segInfo, sendOptions == null || sendOptions.notify, sendOptions != null ? sendOptions.scheduleDate : 0, sendOptions != null ? sendOptions.scheduleRepeatPeriod : 0, false, sendOptions != null ? sendOptions.stars : 0);
+                                }
+                            });
+                        });
+                    } else {
+                        delegate.sendMedia(entry, info, sendOptions == null || sendOptions.notify, sendOptions != null ? sendOptions.scheduleDate : 0, sendOptions != null ? sendOptions.scheduleRepeatPeriod : 0, false, sendOptions != null ? sendOptions.stars : 0);
+                    }
                 }
                 videoEditedInfo = null;
             } else {

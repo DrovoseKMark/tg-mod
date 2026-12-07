@@ -16702,7 +16702,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         currentTimeString = new SpannableStringBuilder(timeString);
         if (currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.ayuDeleted) {
-            currentTimeString = new SpannableStringBuilder(TextUtils.concat(AyuConfig.getDeletedMark(), " ", currentTimeString));
+            String delMark = AyuConfig.getDeletedMark();
+            SpannableStringBuilder markSpan = new SpannableStringBuilder(delMark);
+            if (AyuConfig.fadeDeletedMessages && delMark.length() > 0) {
+                markSpan.setSpan(new android.text.style.ForegroundColorSpan(0xFFE55353), 0, delMark.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            currentTimeString = new SpannableStringBuilder(TextUtils.concat(markSpan, " ", currentTimeString));
         } else if (edited
                 && AyuConfig.saveMessagesHistory
                 && !TextUtils.isEmpty(AyuConfig.getEditedMark())
@@ -20826,16 +20831,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         if (currentBackgroundDrawable != null) {
+            boolean isAyuDeleted = currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.ayuDeleted && AyuConfig.fadeDeletedMessages;
+            int bgAlpha = (int) (getAlpha() * (isAyuDeleted ? 185 : 255));
             currentBackgroundDrawable.setTop(keyboardHeight, w, h, (int) parentViewTopOffset, blurredViewTopOffset, blurredViewBottomOffset, pinnedTop, pinnedBottom);
             currentBackgroundDrawable.setBotButtonsBottom(hasInlineBotButtons());
             Drawable currentBackgroundShadowDrawable = currentBackgroundDrawable.getShadowDrawable();
             if (currentBackgroundShadowDrawable != null) {
-                currentBackgroundShadowDrawable.setAlpha((int) (getAlpha() * 255));
+                currentBackgroundShadowDrawable.setAlpha(bgAlpha);
                 currentBackgroundShadowDrawable.setBounds(left, top, right, bottom);
                 currentBackgroundShadowDrawable.draw(canvas);
                 currentBackgroundShadowDrawable.setAlpha(255);
             }
-            currentBackgroundDrawable.setAlpha((int) (getAlpha() * 255));
+            currentBackgroundDrawable.setAlpha(bgAlpha);
             currentBackgroundDrawable.setBounds(left, top, right, bottom);
             currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams, widePosts);
             currentBackgroundDrawable.setAlpha(255);

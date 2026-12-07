@@ -9804,6 +9804,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean hasHiddenArchive() {
+        if (com.exteragram.messenger.preferences.TgConfig.getHideArchive() || ExteraConfig.getHideArchiveFolder()) {
+            return false;
+        }
         return SharedConfig.archiveHidden && dialogs_dict.get(DialogObject.makeFolderDialogId(1)) != null;
     }
 
@@ -14206,7 +14209,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 if (BuildVars.LOGS_ENABLED) {
                                     FileLog.d("checkLastDialogMessage for " + dialog.id + " current dialog top message " + currentDialog.top_message);
                                 }
-                                if (currentDialog.top_message == 0) {
+                                if (currentDialog.top_message == 0 && !(AyuConfig.saveDeletedMessages && AyuMessagesController.getInstance().hasDeletedMessages(currentAccount, dialog.id))) {
                                     deleteDialog(dialog.id, 3);
                                 }
                             }
@@ -18808,6 +18811,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (message instanceof TLRPC.TL_messageEmpty) {
                     continue;
                 }
+                com.exteragram.messenger.preferences.DrawGramChatCommands.handleMutedMessageIfNeeded(currentAccount, message);
                 if (newMessageCallback != null && newMessageCallback.onMessageReceived(message)) {
                     newMessageCallback = null;
                 }

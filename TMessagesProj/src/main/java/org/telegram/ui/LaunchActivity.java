@@ -600,6 +600,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 setVisibility(GONE);
             }
         });
+        showPoweredByDrovosekOverlay();
+        applyDrawGramStatusBarVisibility();
         setupActionBarLayout();
         drawerLayoutContainer.setParentActionBarLayout(actionBarLayout);
         actionBarLayout.setDrawerLayoutContainer(drawerLayoutContainer);
@@ -1366,6 +1368,55 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (checkStatusBar) {
             getWindow().setStatusBarColor(0);
         }
+    }
+
+    public void applyDrawGramStatusBarVisibility() {
+        try {
+            androidx.core.view.WindowInsetsControllerCompat controller =
+                    androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (controller != null) {
+                if (com.exteragram.messenger.preferences.TgConfig.getHideStatusBar()) {
+                    controller.setSystemBarsBehavior(
+                            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    );
+                    controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                } else {
+                    controller.show(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void showPoweredByDrovosekOverlay() {
+        if (frameLayout == null) {
+            return;
+        }
+        android.widget.TextView badge = new android.widget.TextView(this);
+        badge.setText("Powered by DrovoseK");
+        badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
+        badge.setTypeface(AndroidUtilities.bold());
+        badge.setTextColor(0xEEFFFFFF);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(dp(14), dp(6), dp(14), dp(6));
+        badge.setBackground(Theme.createRoundRectDrawable(dp(14), 0x88141418));
+        badge.setAlpha(0f);
+        frameLayout.addView(badge, LayoutHelper.createFrame(
+                LayoutHelper.WRAP_CONTENT,
+                LayoutHelper.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+                0, 0, 0, 42
+        ));
+        badge.animate().alpha(1f).setDuration(250L).withEndAction(() ->
+                AndroidUtilities.runOnUIThread(() ->
+                        badge.animate().alpha(0f).setDuration(450L).withEndAction(() -> {
+                            if (badge.getParent() instanceof ViewGroup) {
+                                ((ViewGroup) badge.getParent()).removeView(badge);
+                            }
+                        }).start(),
+                2200L)
+        ).start();
     }
 
     public FrameLayout getMainContainerFrameLayout() {
@@ -7539,6 +7590,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false);
+        com.exteragram.messenger.updater.DrawGramOtaUpdater.autoCheckIfNeeded(this);
+        applyDrawGramStatusBarVisibility();
         RemoteUtils.init();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

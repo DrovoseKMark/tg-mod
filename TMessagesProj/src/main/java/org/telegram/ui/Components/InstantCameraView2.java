@@ -36,7 +36,9 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 
 import com.exteragram.messenger.camera.InstantCameraZoomSlider;
+import com.exteragram.messenger.camera.RoundVideoSplitter;
 import com.exteragram.messenger.camera.RoundVideoUiHelper;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.utils.system.SystemUtils;
 
@@ -1027,6 +1029,41 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (options == null) return;
         pendingSend = null;
         sent = true;
+        boolean needsSplit = TgConfig.getUnlimitedRoundVideoDuration()
+                && result.getDurationMs() > RoundVideoSplitter.MAX_SINGLE_ROUND_DURATION_MS;
+        if (needsSplit) {
+            if (upload != null) {
+                upload.release(true);
+                upload = null;
+            }
+            final File srcFile = result.getFile();
+            final boolean isMuted = !result.hasAudio();
+            Utilities.globalQueue.postRunnable(() -> {
+                java.util.List<RoundVideoSplitter.Segment> segments =
+                        RoundVideoSplitter.splitIfNeeded(srcFile, RoundVideoSplitter.MAX_SINGLE_ROUND_DURATION_MS);
+                AndroidUtilities.runOnUIThread(() -> {
+                    for (RoundVideoSplitter.Segment seg : segments) {
+                        VideoEditedInfo info = createVideoEditedInfo(seg.file, seg.durationMs, null);
+                        info.muted = isMuted;
+                        info.notReadyYet = false;
+                        MediaController.PhotoEntry entry = new MediaController.PhotoEntry(
+                                0, 0, 0, seg.file.getAbsolutePath(), 0, true, 0, 0, 0
+                        );
+                        entry.ttl = options.ttl;
+                        entry.effectId = options.effectId;
+                        delegate.sendMedia(
+                                entry, info, options.notify, options.scheduleDate, options.scheduleRepeatPeriod, false, options.stars
+                        );
+                    }
+                });
+            });
+            MediaController.getInstance().requestRecordAudioFocus(false);
+            if (sendDetached) {
+                sendDetached = false;
+                session = null;
+            }
+            return;
+        }
         TelegramRoundVideoUpload.UploadInfo uploadInfo = upload == null
                 ? null
                 : upload.getUploadInfo(result.getOutputId(), result.getFile());
@@ -1083,8 +1120,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 ? RoundVideoSession.FrameRate.FPS_30.getValue()
                 : session.getActiveFrameRate().getValue();
         int outputSize = activeOutputSize > 0
-                ? activeOutputSize
-                : RoundVideoSession.OutputResolution.P480.getSize();
+                ? Math.min(640, activeOutputSize)
+                : Math.min(640, com.exteragram.messenger.utils.system.SystemUtils.getRoundVideoResolution());
         info.resultWidth = info.originalWidth = outputSize;
         info.resultHeight = info.originalHeight = outputSize;
         info.originalPath = file.getAbsolutePath();
@@ -1221,11 +1258,19 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
     }
 
+    private float flipTouchDownX;
+    private float flipTouchDownY;
+    private boolean flipGestureHandled;
+
     private boolean handleZoomTouch(View view, MotionEvent event) {
         if (session == null || stateInfo == null) {
             return false;
         }
+        int mode = TgConfig.getCameraFlipGestureMode();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            flipTouchDownX = event.getX();
+            flipTouchDownY = event.getY();
+            flipGestureHandled = false;
             zoomSlider.cancelZoomAnimation();
             pinchZoomActive = false;
             zoomPointerId1 = event.getPointerId(0);
@@ -1236,6 +1281,28 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 session.setFocusPoint(event.getX() / view.getWidth(), event.getY() / view.getHeight());
             }
             return true;
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !pinchZoomActive && !flipGestureHandled
+                && event.getPointerCount() == 1 && (mode == 0 || mode == 1)
+                && stateInfo.canControlCamera()) {
+            float dx = event.getX() - flipTouchDownX;
+            float dy = event.getY() - flipTouchDownY;
+            if (Math.abs(dy) > dp(48) && Math.abs(dy) > Math.abs(dx) * 1.4f) {
+                flipGestureHandled = true;
+                switchCamera();
+                return true;
+            }
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_UP && !pinchZoomActive && !flipGestureHandled
+                && (mode == 0 || mode == 2)
+                && stateInfo.canControlCamera()
+                && stateInfo.getState() != RoundVideoSession.State.PREVIEWING) {
+            float dx = event.getX() - flipTouchDownX;
+            float dy = event.getY() - flipTouchDownY;
+            if (Math.abs(dx) < dp(12) && Math.abs(dy) < dp(12)) {
+                switchCamera();
+                return true;
+            }
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                 && event.getPointerCount() == 2

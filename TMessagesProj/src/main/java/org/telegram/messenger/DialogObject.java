@@ -204,7 +204,9 @@ public class DialogObject {
             return AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName((TLRPC.User) obj)));
         } else if (obj instanceof TLRPC.Chat) {
             final TLRPC.Chat chat = (TLRPC.Chat) obj;
-            return chat != null ? chat.title : "";
+            if (chat == null) return "";
+            String localChatName = com.exteragram.messenger.preferences.TgConfig.getLocalName(-chat.id);
+            return !android.text.TextUtils.isEmpty(localChatName) ? localChatName : chat.title;
         } else {
             return "";
         }

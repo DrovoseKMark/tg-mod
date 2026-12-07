@@ -36,6 +36,7 @@ import androidx.annotation.DrawableRes;
 import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.utils.network.RemoteUtils;
 import com.exteragram.messenger.utils.ui.ColorRectSpan;
 
@@ -106,10 +107,14 @@ public class LocaleUtils {
     }
 
     public static String getActionBarTitle(int account) {
+        String customHeader = TgConfig.getCustomHeaderText();
+        if (!TextUtils.isEmpty(customHeader)) {
+            return customHeader;
+        }
         String title;
         int actionBarTitle = ExteraConfig.getTitleText();
         switch (actionBarTitle) {
-            case 0 -> title = LocaleController.getString(R.string.exteraAppName);
+            case 0 -> title = LocaleController.getString(R.string.tgModAppName);
             case 3 -> title = LocaleController.getString(R.string.FilterChats);
             default -> {
                 TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();

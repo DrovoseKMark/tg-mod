@@ -1402,17 +1402,17 @@
   <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
   <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
   <!-- TG Mod & Third-Party Settings -->
-  <string name="tgModAppName" translatable="false">TG Mod</string>
-  <string name="ThirdPartyPreferences">Third-party settings</string>
-  <string name="ThirdPartyPreferencesSubtitle" translatable="false">exteraGram + AyuGram</string>
-  <string name="TgPreferences" translatable="false">TG</string>
-  <string name="TgPreferencesTitle">TG Settings</string>
-  <string name="TgPreferencesHeader">My settings</string>
-  <string name="TgPreferencesPlaceholderTitle">Personal TG Mod section</string>
-  <string name="TgPreferencesPlaceholderInfo">This section is reserved for your custom features and toggles. Extend TgConfig and TgPreferencesActivity to add new options.</string>
-  <string name="TgPreferencesShowBadge">Show TG badge in settings</string>
-  <string name="TgPreferencesShowBadgeInfo">Example custom toggle saved in TgConfig so you can quickly verify and expand your own settings section.</string>
-  <string name="TgPreferencesVersionInfo">Base: exteraGram %1$s + AyuGram features + eTG Plugins</string>
+  <string name="tgModAppName" translatable="false">DrawGram</string>
+  <string name="ThirdPartyPreferences" translatable="false">exteraGram</string>
+  <string name="ThirdPartyPreferencesSubtitle" translatable="false">General, Appearance, Chats</string>
+  <string name="TgPreferences" translatable="false">DrawGram</string>
+  <string name="TgPreferencesTitle">DrawGram Settings</string>
+  <string name="TgPreferencesHeader">DrawGram features</string>
+  <string name="TgPreferencesPlaceholderTitle">DrawGram section</string>
+  <string name="TgPreferencesPlaceholderInfo">Custom UI, cameras, chat commands, device spoofing, and OTA updates.</string>
+  <string name="TgPreferencesShowBadge">Show DrawGram badge in settings</string>
+  <string name="TgPreferencesShowBadgeInfo">Display DrawGram status badge inside settings.</string>
+  <string name="TgPreferencesVersionInfo">DrawGram %1$s · exteraGram + AyuGram</string>
   <string name="TgUnlimitedForward">Unlimited message forwarding</string>
   <string name="TgUnlimitedForwardInfo">Remove the 100-message selection limit when forwarding chats.</string>
   <string name="TgSkipCallConfirmation">No call confirmation</string>
@@ -1465,7 +1465,7 @@
   <string name="ShowKillButtonInDrawer">Restart button in drawer</string>
   <string name="KeepAliveService">Keep-alive service</string>
   <string name="KeepAliveServiceInfo">Keeps push/background sync alive using a persistent notification.</string>
-  <string name="KeepAliveServiceTitle">TG Mod background service</string>
+  <string name="KeepAliveServiceTitle">DrawGram background service</string>
   <string name="CustomizationHeader">Customization</string>
   <string name="DeletedMarkText">Deleted mark</string>
   <string name="EditedMarkText">Edited mark</string>
@@ -1499,4 +1499,36 @@
   <string name="AyuSavedMediaFolder" translatable="false">Saved Attachments</string>
   <string name="AyuOpenOriginal">Open original</string>
   <string name="AyuNoHistoryForMessage">No saved edits or deletions for this message.</string>
+  <string name="DrawOtaToken">GitHub token (if repo is private)</string>
+  <string name="DrawLocalNameReset">Reset</string>
+  <string name="DrawOtaCheckNow">Check for OTA updates</string>
+  <string name="DrawSpamStarted">Spam started</string>
+  <string name="DrawDeleteMyMessages">Delete all my messages</string>
+  <string name="DrawCameraFlipTapOnly">Tap preview only</string>
+  <string name="DrawHideArchiveInfo">Remove Archived Chats from the main chat list and pull-down gesture.</string>
+  <string name="AyuDeletedStyleInfo">Show deleted messages dimmed with an accent red deleted mark just like original AyuGram.</string>
+  <string name="DrawCameraFlipTapAndSwipe">Tap preview &amp; swipe</string>
+  <string name="AyuDeletedStyle">Fade &amp; tint deleted messages</string>
+  <string name="DrawCustomHeaderTextInfo">Shown instead of DrawGram at the top of the chat list. Leave empty for default.</string>
+  <string name="DrawOtaAutoCheck">Auto-check OTA on startup</string>
+  <string name="DrawDeleteMyMessagesConfirm">Delete all of your outgoing messages in this chat for everyone?</string>
+  <string name="DrawCustomHeaderText">Custom header title</string>
+  <string name="DrawDeleteMyMessagesDone">Deleted %1$d outgoing messages.</string>
+  <string name="DrawSpoofDeviceModelInfo">Applied on new login or reconnect (e.g. Nokia 3310). Leave empty for real device.</string>
+  <string name="DrawCameraFlipSwipeOnly">Swipe up/down only</string>
+  <string name="DrawLocalNameHint">Local name (only you see this)</string>
+  <string name="DrawOtaRepo">OTA GitHub repository</string>
+  <string name="DrawHideArchive">Hide Archive completely</string>
+  <string name="DrawHideStatusBar">Hide system status bar</string>
+  <string name="DrawCameraFlipMode">Round camera flip gesture</string>
+  <string name="DrawPoweredBy" translatable="false">Powered by DrovoseK</string>
+  <string name="DrawCameraFlipButtonOnly">Button only</string>
+  <string name="DrawMuteEnabled">Auto-delete (.mute) enabled for %1$d min</string>
+  <string name="DrawUiHeader">Interface &amp; Chats</string>
+  <string name="DrawMuteDisabled">Auto-delete (.mute) disabled</string>
+  <string name="DrawHideStatusBarInfo">Hide clock, battery, and Wi-Fi bar inside the app.</string>
+  <string name="DrawSpoofDeviceModel">Device model on Telegram servers</string>
+  <string name="DrawLocalNameSet">Set local name</string>
+  <string name="DrawSpamStopped">Spam stopped</string>
+  <string name="DrawSpoofDeviceHeader">Device &amp; Updates</string>
 </resources>

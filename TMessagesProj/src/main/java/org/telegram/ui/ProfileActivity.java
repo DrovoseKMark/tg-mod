@@ -714,6 +714,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int settingsSectionRow;
     private int settingsSectionRow2;
     private int exteraRow;
+    private int ayuRow;
     private int tgRow;
     private int notificationRow;
     private int languageRow;
@@ -2855,6 +2856,38 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     Bundle args = new Bundle();
                     args.putLong("user_id", userId);
                     presentFragment(new ContactAddActivity(args, getResourceProvider()));
+                } else if (id == 9101) {
+                    long targetId = userId != 0 ? userId : -chatId;
+                    if (targetId != 0 && getParentActivity() != null) {
+                        org.telegram.ui.Components.EditTextBoldCursor editText = new org.telegram.ui.Components.EditTextBoldCursor(getParentActivity());
+                        String existing = com.exteragram.messenger.preferences.TgConfig.getLocalName(targetId);
+                        editText.setText(existing != null ? existing : "");
+                        editText.setHint(LocaleController.getString(R.string.DrawLocalNameHint));
+                        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                        editText.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+                        editText.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+                        editText.setSingleLine(true);
+                        editText.setBackground(Theme.createEditTextDrawable(getParentActivity(), true));
+                        FrameLayout box = new FrameLayout(getParentActivity());
+                        box.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 8, 24, 8));
+                        AlertDialog dlg = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                                .setTitle(LocaleController.getString(R.string.DrawLocalNameSet))
+                                .setView(box)
+                                .setPositiveButton(LocaleController.getString(R.string.Save), (di, w) -> {
+                                    String val = editText.getText() != null ? editText.getText().toString().trim() : "";
+                                    com.exteragram.messenger.preferences.TgConfig.setLocalName(targetId, val);
+                                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+                                    updateListAnimated(false);
+                                })
+                                .setNeutralButton(LocaleController.getString(R.string.DrawLocalNameReset), (di, w) -> {
+                                    com.exteragram.messenger.preferences.TgConfig.setLocalName(targetId, "");
+                                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+                                    updateListAnimated(false);
+                                })
+                                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                                .create();
+                        showDialog(dlg);
+                    }
                 } else if (id == delete_contact) {
                     final TLRPC.User user = getMessagesController().getUser(userId);
                     if (user == null || getParentActivity() == null) {
@@ -4822,6 +4855,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 presentFragment(fragment);
             } else if (position == exteraRow) {
                 presentFragment(new MainPreferencesActivity());
+            } else if (position == ayuRow) {
+                presentFragment(new com.exteragram.messenger.preferences.AyuPreferencesActivity());
             } else if (position == tgRow) {
                 presentFragment(new com.exteragram.messenger.preferences.TgPreferencesActivity());
             } else if (position == notificationRow) {
@@ -11367,6 +11402,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         settingsSectionRow = -1;
         settingsSectionRow2 = -1;
         exteraRow = -1;
+        ayuRow = -1;
         tgRow = -1;
         notificationRow = -1;
         languageRow = -1;
@@ -11545,6 +11581,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                 settingsSectionRow2 = rowCount++;
                 exteraRow = rowCount++;
+        ayuRow = rowCount++;
         tgRow = rowCount++;
                 chatRow = rowCount++;
                 privacyRow = rowCount++;
@@ -13085,6 +13122,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             shareAction = true;
                         } else {
                             otherItem.addSubItem(add_contact, R.drawable.msg_addcontact, LocaleController.getString(R.string.AddContact));
+                            otherItem.addSubItem(9101, R.drawable.msg_edit, LocaleController.getString(R.string.DrawLocalNameSet));
                         }
                         if (!TextUtils.isEmpty(user.phone)) {
                             otherItem.addSubItem(share_contact, R.drawable.msg_share, LocaleController.getString(R.string.ShareContact));
@@ -13115,6 +13153,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     otherItem.addSubItem(block_contact, !userBlocked ? R.drawable.msg_block : R.drawable.msg_block, !userBlocked ? LocaleController.getString(R.string.BlockContact) : LocaleController.getString(R.string.Unblock));
                     otherItem.addSubItem(edit_contact, R.drawable.msg_edit, LocaleController.getString(R.string.EditContact));
+                    otherItem.addSubItem(9101, R.drawable.msg_edit, LocaleController.getString(R.string.DrawLocalNameSet));
                     otherItem.addSubItem(delete_contact, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteContact));
                 }
                 if (!UserObject.isDeleted(user) && !isBot && currentEncryptedChat == null && !userBlocked && userId != 333000 && userId != 777000 && userId != 42777) {
@@ -14843,6 +14882,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             textCell.setImageLeft(23);
                     } else if (position == exteraRow) {
                         textCell.setTextAndIcon(LocaleController.getString(R.string.ThirdPartyPreferences), R.drawable.extera_outline, true);
+                    } else if (position == ayuRow) {
+                        textCell.setTextAndIcon(LocaleController.getString(R.string.AyuPreferences), R.drawable.ayu_ghost, true);
                     } else if (position == tgRow) {
                         textCell.setTextAndIcon(LocaleController.getString(R.string.TgPreferences), R.drawable.msg_settings_old, true);
                     } else if (position == notificationRow) {
@@ -15301,7 +15342,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         position == languageRow || position == setUsernameRow || position == idDcRow || position == bioRow ||
                         position == versionRow || position == dataRow || position == chatRow ||
                         position == questionRow || position == devicesRow || position == filtersRow || position == stickersRow ||
-                        position == policyRow || position == sendLogsRow || position == sendLastLogsRow || position == exteraRow || position == tgRow ||
+                        position == policyRow || position == sendLogsRow || position == sendLastLogsRow || position == exteraRow || position == ayuRow || position == tgRow ||
                         position == clearLogsRow || position == updateRemoteConfigRow || position == switchBackendRow || position == setAvatarRow ||
                         position == addToGroupButtonRow || position == premiumRow || position == premiumGiftingRow ||
                         position == businessRow || position == liteModeRow || position == birthdayRow || position == channelRow ||
@@ -15344,7 +15385,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == settingsTimerRow || position == settingsKeyRow || position == reportRow || position == reportReactionRow || position == deleteReactionRow ||
                     position == subscribersRow || position == subscribersRequestsRow || position == administratorsRow || position == settingsRow || position == blockedUsersRow ||
                     position == addMemberRow || position == joinRow || position == unblockRow ||
-                    position == sendMessageRow || position == notificationRow || position == exteraRow || position == tgRow || position == privacyRow ||
+                    position == sendMessageRow || position == notificationRow || position == exteraRow || position == ayuRow || position == tgRow || position == privacyRow ||
                     position == languageRow || position == dataRow || position == chatRow ||
                     position == questionRow || position == devicesRow || position == filtersRow || position == stickersRow ||
                     position == policyRow || position == sendLogsRow || position == sendLastLogsRow ||
@@ -16719,6 +16760,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, settingsSectionRow, sparseIntArray);
             put(++pointer, settingsSectionRow2, sparseIntArray);
             put(++pointer, exteraRow, sparseIntArray);
+            put(++pointer, ayuRow, sparseIntArray);
             put(++pointer, tgRow, sparseIntArray);
             put(++pointer, notificationRow, sparseIntArray);
             put(++pointer, languageRow, sparseIntArray);
