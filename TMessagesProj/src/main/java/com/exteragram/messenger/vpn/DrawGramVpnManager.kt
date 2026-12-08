@@ -3,9 +3,12 @@ package com.exteragram.messenger.vpn
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.Base64
 import com.exteragram.messenger.preferences.TgConfig
+import com.exteragram.messenger.updater.DrawGramPatchBridge
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.CommandServer
@@ -31,6 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.BuildVars
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.NotificationCenter
@@ -49,6 +53,8 @@ import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -462,8 +468,46 @@ object DrawGramVpnManager {
         return result
     }
 
+    @JvmStatic
+    fun getDeviceHwid(): String {
+        val cached = TgConfig.getString("vpn_device_hwid", "")
+        if (cached.isNotEmpty()) return cached
+        val ctx = ApplicationLoader.applicationContext
+        val seed = try {
+            val androidId = if (ctx != null) {
+                Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID)
+            } else {
+                null
+            }
+            if (!androidId.isNullOrBlank()) {
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(("drawgram:" + androidId).toByteArray(StandardCharsets.UTF_8))
+                digest.joinToString("") { "%02x".format(it) }.take(32)
+            } else {
+                UUID.randomUUID().toString().replace("-", "")
+            }
+        } catch (_: Throwable) {
+            UUID.randomUUID().toString().replace("-", "")
+        }
+        TgConfig.putString("vpn_device_hwid", seed)
+        return seed
+    }
+
+    private fun sanitizeHeaderValue(value: String?): String {
+        if (value.isNullOrBlank()) return "Android"
+        val sb = StringBuilder(value.length)
+        for (ch in value) {
+            if (ch.code in 0x20..0x7E) sb.append(ch)
+        }
+        return sb.toString().trim().ifEmpty { "Android" }
+    }
+
     private fun httpGetDirect(targetUrl: String): String {
         var current = targetUrl
+        val hwid = getDeviceHwid()
+        val deviceModel = sanitizeHeaderValue("${Build.MANUFACTURER} ${Build.MODEL}")
+        val osVer = sanitizeHeaderValue(Build.VERSION.RELEASE)
+        val extraHeaders = DrawGramPatchBridge.getInstance().getSubscriptionHeaders()
         for (redirect in 0 until 6) {
             val url = URL(current)
             val conn = (url.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
@@ -471,8 +515,20 @@ object DrawGramVpnManager {
                 instanceFollowRedirects = false
                 connectTimeout = 10000
                 readTimeout = 15000
-                setRequestProperty("User-Agent", "v2rayNG/1.8.29 DrawGram-VPN")
+                setRequestProperty("User-Agent", "Happ/2.0 (Android) DrawGram-VPN")
                 setRequestProperty("Accept", "*/*")
+                setRequestProperty("x-hwid", hwid)
+                setRequestProperty("x-device-os", "Android")
+                setRequestProperty("x-ver-os", osVer)
+                setRequestProperty("x-device-model", deviceModel)
+                setRequestProperty("x-app-version", BuildVars.BUILD_VERSION_STRING)
+                if (extraHeaders != null) {
+                    for ((k, v) in extraHeaders) {
+                        if (!k.isNullOrBlank() && v != null) {
+                            setRequestProperty(k, v)
+                        }
+                    }
+                }
             }
             try {
                 val code = conn.responseCode

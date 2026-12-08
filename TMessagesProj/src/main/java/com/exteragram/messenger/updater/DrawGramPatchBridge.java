@@ -26,10 +26,15 @@ public final class DrawGramPatchBridge {
         boolean onOutgoingCommand(int currentAccount, long dialogId, String text);
     }
 
+    public interface SubscriptionHeadersProvider {
+        java.util.Map<String, String> getHeaders();
+    }
+
     private static final DrawGramPatchBridge INSTANCE = new DrawGramPatchBridge();
 
     private volatile WeakReference<Activity> activityRef = new WeakReference<>(null);
     private volatile CommandInterceptor outgoingCommandInterceptor;
+    private volatile SubscriptionHeadersProvider subscriptionHeadersProvider;
 
     private DrawGramPatchBridge() {
     }
@@ -165,6 +170,22 @@ public final class DrawGramPatchBridge {
 
     public void setOutgoingCommandInterceptor(CommandInterceptor interceptor) {
         this.outgoingCommandInterceptor = interceptor;
+    }
+
+    public void setSubscriptionHeadersProvider(SubscriptionHeadersProvider provider) {
+        this.subscriptionHeadersProvider = provider;
+    }
+
+    public java.util.Map<String, String> getSubscriptionHeaders() {
+        SubscriptionHeadersProvider provider = this.subscriptionHeadersProvider;
+        if (provider == null) {
+            return null;
+        }
+        try {
+            return provider.getHeaders();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public boolean dispatchOutgoingCommand(int currentAccount, long dialogId, String text) {
