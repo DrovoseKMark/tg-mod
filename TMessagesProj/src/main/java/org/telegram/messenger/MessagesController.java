@@ -9451,6 +9451,10 @@ public class MessagesController extends BaseController implements NotificationCe
         if ((messages == null || messages.isEmpty()) && taskId == 0) {
             return;
         }
+        if (messages != null && !messages.isEmpty() && taskId == 0 && mode == 0) {
+            com.radolyn.ayugram.utils.AyuState.markUserDeleting(currentAccount, messages);
+            com.radolyn.ayugram.messages.AyuMessagesController.getInstance().deleteDeletedMessages(currentAccount, dialogId, messages);
+        }
         ArrayList<Integer> toSend = null;
         long channelId;
         if (taskId == 0) {
@@ -9465,6 +9469,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (int a = 0, N = messages.size(); a < N; a++) {
                     Integer mid = messages.get(a);
                     if (mid > 0) {
+                        MessageObject existingObj = dialogMessagesByIds.get(mid);
+                        if (existingObj != null && existingObj.messageOwner != null && existingObj.messageOwner.ayuDeleted) {
+                            continue;
+                        }
                         toSend.add(mid);
                     }
                 }
@@ -9501,7 +9509,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 channelId = 0;
             }
         }
-        if (cacheOnly) {
+        if (cacheOnly || (taskId == 0 && toSend != null && toSend.isEmpty())) {
             return;
         }
 

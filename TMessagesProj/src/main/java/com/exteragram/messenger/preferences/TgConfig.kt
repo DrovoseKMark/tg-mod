@@ -129,6 +129,63 @@ object TgConfig {
         }
 
     @JvmStatic
+    var vpnEnabled: Boolean
+        get() = preferences.getBoolean("vpnEnabled", false)
+        set(value) {
+            preferences.edit().putBoolean("vpnEnabled", value).apply()
+        }
+
+    @JvmStatic
+    var vpnSubUrl: String
+        get() = preferences.getString("vpnSubUrl", "") ?: ""
+        set(value) {
+            preferences.edit().putString("vpnSubUrl", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var vpnNodesJson: String
+        get() = preferences.getString("vpnNodesJson", "") ?: ""
+        set(value) {
+            preferences.edit().putString("vpnNodesJson", value).apply()
+        }
+
+    /** -1 = auto-select lowest latency reachable server; >= 0 = explicit index */
+    @JvmStatic
+    var vpnSelectedIndex: Int
+        get() = preferences.getInt("vpnSelectedIndex", -1)
+        set(value) {
+            preferences.edit().putInt("vpnSelectedIndex", value).apply()
+        }
+
+    @JvmStatic
+    var vpnRouteCalls: Boolean
+        get() = preferences.getBoolean("vpnRouteCalls", true)
+        set(value) {
+            preferences.edit().putBoolean("vpnRouteCalls", value).apply()
+        }
+
+    @JvmStatic
+    var vpnForceTcpCalls: Boolean
+        get() = preferences.getBoolean("vpnForceTcpCalls", false)
+        set(value) {
+            preferences.edit().putBoolean("vpnForceTcpCalls", value).apply()
+        }
+
+    @JvmStatic
+    var vpnAutoFailover: Boolean
+        get() = preferences.getBoolean("vpnAutoFailover", true)
+        set(value) {
+            preferences.edit().putBoolean("vpnAutoFailover", value).apply()
+        }
+
+    @JvmStatic
+    var vpnLastNodeName: String
+        get() = preferences.getString("vpnLastNodeName", "") ?: ""
+        set(value) {
+            preferences.edit().putString("vpnLastNodeName", value).apply()
+        }
+
+    @JvmStatic
     fun getLocalName(id: Long): String? {
         if (id == 0L) return null
         val v = preferences.getString("local_name_$id", null)

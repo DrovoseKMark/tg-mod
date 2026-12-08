@@ -1,0 +1,982 @@
+package com.exteragram.messenger.vpn
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.text.TextUtils
+import android.util.Base64
+import com.exteragram.messenger.preferences.TgConfig
+import io.nekohasekai.libbox.BridgeOptions
+import io.nekohasekai.libbox.BridgeSession
+import io.nekohasekai.libbox.CommandServer
+import io.nekohasekai.libbox.CommandServerHandler
+import io.nekohasekai.libbox.ConnectionOwner
+import io.nekohasekai.libbox.InterfaceUpdateListener
+import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.libbox.LocalDNSTransport
+import io.nekohasekai.libbox.NeighborUpdateListener
+import io.nekohasekai.libbox.NetworkInterface
+import io.nekohasekai.libbox.NetworkInterfaceIterator
+import io.nekohasekai.libbox.Notification
+import io.nekohasekai.libbox.OverrideOptions
+import io.nekohasekai.libbox.PlatformInterface
+import io.nekohasekai.libbox.PlatformUser
+import io.nekohasekai.libbox.SetupOptions
+import io.nekohasekai.libbox.ShellSession
+import io.nekohasekai.libbox.StringIterator
+import io.nekohasekai.libbox.SystemProxyStatus
+import io.nekohasekai.libbox.TunOptions
+import io.nekohasekai.libbox.WIFIState
+import org.json.JSONArray
+import org.json.JSONObject
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.FileLog
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.NotificationCenter
+import org.telegram.messenger.voip.Instance
+import org.telegram.tgnet.ConnectionsManager
+import org.telegram.utils.proxy.ProxySettings
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Embedded in-process VLESS VPN backed by sing-box (libbox.aar).
+ * Exposes a local SOCKS5+UDP proxy on 127.0.0.1:<port> without acquiring Android VpnService,
+ * and routes Telegram MTProto, VoIP calls, login flows, and OTA downloads through it.
+ */
+object DrawGramVpnManager {
+
+    data class VlessNode(
+        val name: String,
+        val uuid: String,
+        val server: String,
+        val port: Int,
+        val flow: String = "",
+        val security: String = "none",
+        val sni: String = "",
+        val fingerprint: String = "",
+        val publicKey: String = "",
+        val shortId: String = "",
+        val transportType: String = "tcp",
+        val path: String = "",
+        val host: String = "",
+        val serviceName: String = "",
+        val alpn: List<String> = emptyList(),
+        val allowInsecure: Boolean = false,
+        val rawUri: String = ""
+    ) {
+        fun toJson(): JSONObject = JSONObject().apply {
+            put("name", name)
+            put("uuid", uuid)
+            put("server", server)
+            put("port", port)
+            put("flow", flow)
+            put("security", security)
+            put("sni", sni)
+            put("fp", fingerprint)
+            put("pbk", publicKey)
+            put("sid", shortId)
+            put("type", transportType)
+            put("path", path)
+            put("host", host)
+            put("serviceName", serviceName)
+            put("alpn", JSONArray(alpn))
+            put("allowInsecure", allowInsecure)
+            put("rawUri", rawUri)
+        }
+
+        companion object {
+            fun fromJson(obj: JSONObject): VlessNode? {
+                val uuid = obj.optString("uuid", "")
+                val server = obj.optString("server", "")
+                val port = obj.optInt("port", 0)
+                if (uuid.isEmpty() || server.isEmpty() || port !in 1..65535) return null
+                val alpnArr = obj.optJSONArray("alpn")
+                val alpnList = ArrayList<String>()
+                if (alpnArr != null) {
+                    for (i in 0 until alpnArr.length()) {
+                        val s = alpnArr.optString(i, "").trim()
+                        if (s.isNotEmpty()) alpnList.add(s)
+                    }
+                }
+                return VlessNode(
+                    name = obj.optString("name", "$server:$port"),
+                    uuid = uuid,
+                    server = server,
+                    port = port,
+                    flow = obj.optString("flow", ""),
+                    security = obj.optString("security", "none"),
+                    sni = obj.optString("sni", ""),
+                    fingerprint = obj.optString("fp", ""),
+                    publicKey = obj.optString("pbk", ""),
+                    shortId = obj.optString("sid", ""),
+                    transportType = obj.optString("type", "tcp"),
+                    path = obj.optString("path", ""),
+                    host = obj.optString("host", ""),
+                    serviceName = obj.optString("serviceName", ""),
+                    alpn = alpnList,
+                    allowInsecure = obj.optBoolean("allowInsecure", false),
+                    rawUri = obj.optString("rawUri", "")
+                )
+            }
+        }
+    }
+
+    private const val PREF_VPN_PROXY_TAG = "drawgram_vpn_active"
+
+    private val executor = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "DrawGram-singbox").apply { isDaemon = true }
+    }
+    private val setupDone = AtomicBoolean(false)
+
+    @Volatile
+    private var commandServer: CommandServer? = null
+
+    @Volatile
+    var socksPort: Int = 0
+        private set
+
+    @Volatile
+    var running: Boolean = false
+        private set
+
+    @Volatile
+    var connecting: Boolean = false
+        private set
+
+    @Volatile
+    var activeNodeName: String = ""
+        private set
+
+    @Volatile
+    var lastError: String = ""
+        private set
+
+    @Volatile
+    var lastLatencyMs: Int = -1
+        private set
+
+    @Volatile
+    private var monitorFuture: ScheduledFuture<*>? = null
+
+    @JvmStatic
+    fun isRunning(): Boolean = running && socksPort > 0
+
+    @JvmStatic
+    fun isConnecting(): Boolean = connecting
+
+    @JvmStatic
+    fun getStatusSummary(): String {
+        if (!TgConfig.vpnEnabled) {
+            return "Выключен"
+        }
+        if (connecting) {
+            return "Подключение..."
+        }
+        if (running && socksPort > 0) {
+            val label = activeNodeName.ifEmpty { TgConfig.vpnLastNodeName.ifEmpty { "VLESS" } }
+            val ping = if (lastLatencyMs > 0) " (${lastLatencyMs} мс)" else ""
+            return "Подключён: $label$ping"
+        }
+        if (lastError.isNotEmpty()) {
+            return "Ошибка: $lastError"
+        }
+        if (getCachedNodes().isEmpty() && TgConfig.vpnSubUrl.isEmpty()) {
+            return "Добавьте подписку или vless://"
+        }
+        return "Готов к запуску"
+    }
+
+    @JvmStatic
+    fun startOnLaunchIfEnabled() {
+        if (!TgConfig.vpnEnabled) return
+        if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) return
+        startOrRestartAsync(forceRefreshSub = false, onComplete = null)
+    }
+
+    @JvmStatic
+    fun startOrRestartAsync(forceRefreshSub: Boolean, onComplete: ((Boolean, String) -> Unit)? = null) {
+        if (!TgConfig.vpnEnabled) {
+            stopAsync {
+                onComplete?.invoke(false, "VPN выключен")
+            }
+            return
+        }
+        connecting = true
+        lastError = ""
+        executor.execute {
+            val ok = startOrRestartInternal(forceRefreshSub)
+            connecting = false
+            val msg = if (ok) getStatusSummary() else lastError.ifEmpty { "Не удалось запустить VPN" }
+            if (onComplete != null) {
+                AndroidUtilities.runOnUIThread { onComplete(ok, msg) }
+            }
+            AndroidUtilities.runOnUIThread {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun stopAsync(onComplete: (() -> Unit)? = null) {
+        executor.execute {
+            stopInternal(clearTelegramProxy = true)
+            connecting = false
+            if (onComplete != null) {
+                AndroidUtilities.runOnUIThread { onComplete() }
+            }
+            AndroidUtilities.runOnUIThread {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun getActiveJavaProxy(): Proxy {
+        val port = socksPort
+        if (running && port > 0) {
+            return Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
+        }
+        return Proxy.NO_PROXY
+    }
+
+    @JvmStatic
+    fun getActiveVoipProxy(): Instance.Proxy? {
+        val port = socksPort
+        if (running && port > 0 && TgConfig.vpnRouteCalls) {
+            return Instance.Proxy("127.0.0.1", port, "", "")
+        }
+        return null
+    }
+
+    @JvmStatic
+    fun getCachedNodes(): List<VlessNode> {
+        val json = TgConfig.vpnNodesJson
+        if (json.isNotEmpty()) {
+            try {
+                val arr = JSONArray(json)
+                val list = ArrayList<VlessNode>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    VlessNode.fromJson(obj)?.let { list.add(it) }
+                }
+                if (list.isNotEmpty()) return list
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager getCachedNodes failed", e)
+            }
+        }
+        val raw = TgConfig.vpnSubUrl
+        if (raw.contains("vless://", ignoreCase = true)) {
+            val parsed = parseNodesFromText(raw)
+            if (parsed.isNotEmpty()) {
+                saveNodes(parsed)
+                return parsed
+            }
+        }
+        return emptyList()
+    }
+
+    @JvmStatic
+    fun refreshSubscriptionAndPingAsync(
+        inputText: String,
+        enableVpn: Boolean,
+        callback: ((Boolean, List<Pair<VlessNode, Int>>, String) -> Unit)
+    ) {
+        executor.execute {
+            try {
+                val trimmed = inputText.trim()
+                if (trimmed.isNotEmpty()) {
+                    TgConfig.vpnSubUrl = trimmed
+                }
+                val fetched = fetchOrParseAllNodes(TgConfig.vpnSubUrl)
+                if (fetched.isEmpty()) {
+                    AndroidUtilities.runOnUIThread {
+                        callback(false, emptyList(), "Не найдено ни одного VLESS-ключа по ссылке или тексту")
+                    }
+                    return@execute
+                }
+                saveNodes(fetched)
+                val pinged = ArrayList<Pair<VlessNode, Int>>(fetched.size)
+                for (node in fetched) {
+                    val latency = measureTcpLatency(node.server, node.port, 2000)
+                    pinged.add(node to latency)
+                }
+                if (enableVpn) {
+                    TgConfig.vpnEnabled = true
+                    startOrRestartInternal(forceRefreshSub = false)
+                }
+                AndroidUtilities.runOnUIThread {
+                    callback(true, pinged, "Загружено серверов: ${fetched.size}")
+                }
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager refresh failed", e)
+                val err = e.message ?: e.javaClass.simpleName
+                AndroidUtilities.runOnUIThread {
+                    callback(false, emptyList(), "Ошибка загрузки подписки: $err")
+                }
+            }
+        }
+    }
+
+    @JvmStatic
+    fun parseNodesFromText(rawText: String): List<VlessNode> {
+        if (rawText.isBlank()) return emptyList()
+        val direct = parseVlessLines(rawText)
+        if (direct.isNotEmpty()) return direct
+
+        val candidates = listOf(
+            rawText.trim(),
+            rawText.trim().replace('-', '+').replace('_', '/')
+        )
+        for (candidate in candidates) {
+            for (flags in intArrayOf(Base64.DEFAULT, Base64.NO_WRAP, Base64.URL_SAFE)) {
+                try {
+                    val decoded = String(Base64.decode(candidate, flags), StandardCharsets.UTF_8)
+                    val parsed = parseVlessLines(decoded)
+                    if (parsed.isNotEmpty()) return parsed
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun parseVlessLines(text: String): List<VlessNode> {
+        val result = ArrayList<VlessNode>()
+        val lines = text.split('\n', '\r', ' ', ',', ';')
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.startsWith("vless://", ignoreCase = true)) {
+                parseSingleVlessUri(line)?.let { result.add(it) }
+            }
+        }
+        return result
+    }
+
+    private fun parseSingleVlessUri(uriStr: String): VlessNode? {
+        return try {
+            val normalized = "https://" + uriStr.substring(8)
+            val uri = Uri.parse(normalized)
+            val userInfo = uri.userInfo ?: return null
+            val uuid = URLDecoder.decode(userInfo, "UTF-8").trim()
+            val server = uri.host?.trim().orEmpty()
+            val port = uri.port
+            if (uuid.isEmpty() || server.isEmpty() || port !in 1..65535) return null
+
+            val fragment = uri.encodedFragment
+            val name = if (!fragment.isNullOrEmpty()) {
+                URLDecoder.decode(fragment.replace("+", "%2B"), "UTF-8").trim()
+            } else {
+                "$server:$port"
+            }
+
+            fun qp(key: String): String = uri.getQueryParameter(key)?.trim().orEmpty()
+
+            val rawFlow = qp("flow")
+            val flow = if (rawFlow.equals("xtls-rprx-vision-udp443", ignoreCase = true)) {
+                "xtls-rprx-vision"
+            } else {
+                rawFlow
+            }
+            val security = qp("security").lowercase().ifEmpty {
+                if (qp("pbk").isNotEmpty()) "reality" else "none"
+            }
+            val alpn = qp("alpn")
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val insecureVal = qp("allowInsecure").lowercase()
+            val allowInsecure = insecureVal == "1" || insecureVal == "true"
+
+            VlessNode(
+                name = name.ifEmpty { "$server:$port" },
+                uuid = uuid,
+                server = server,
+                port = port,
+                flow = flow,
+                security = security,
+                sni = qp("sni").ifEmpty { qp("peer") },
+                fingerprint = qp("fp"),
+                publicKey = qp("pbk"),
+                shortId = qp("sid"),
+                transportType = qp("type").lowercase().ifEmpty { "tcp" },
+                path = qp("path"),
+                host = qp("host"),
+                serviceName = qp("serviceName"),
+                alpn = alpn,
+                allowInsecure = allowInsecure,
+                rawUri = uriStr
+            )
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager parseSingleVlessUri failed", e)
+            null
+        }
+    }
+
+    private fun saveNodes(nodes: List<VlessNode>) {
+        val arr = JSONArray()
+        for (node in nodes) {
+            arr.put(node.toJson())
+        }
+        TgConfig.vpnNodesJson = arr.toString()
+    }
+
+    private fun fetchOrParseAllNodes(input: String): List<VlessNode> {
+        val result = ArrayList<VlessNode>()
+        val direct = parseNodesFromText(input)
+        result.addAll(direct)
+
+        val urls = input.split('\n', '\r', ' ')
+            .map { it.trim() }
+            .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+
+        for (subUrl in urls) {
+            try {
+                val body = httpGetDirect(subUrl)
+                val parsed = parseNodesFromText(body)
+                for (n in parsed) {
+                    if (result.none { it.server == n.server && it.port == n.port && it.uuid == n.uuid }) {
+                        result.add(n)
+                    }
+                }
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager fetchSub failed for $subUrl", e)
+                if (result.isEmpty()) throw e
+            }
+        }
+        return result
+    }
+
+    private fun httpGetDirect(targetUrl: String): String {
+        var current = targetUrl
+        for (redirect in 0 until 6) {
+            val url = URL(current)
+            val conn = (url.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 10000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "v2rayNG/1.8.29 DrawGram-VPN")
+                setRequestProperty("Accept", "*/*")
+            }
+            try {
+                val code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER ||
+                    code == 307 || code == 308
+                ) {
+                    val loc = conn.getHeaderField("Location") ?: throw IllegalStateException("Empty redirect")
+                    current = URL(url, loc).toString()
+                    continue
+                }
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+                val baos = ByteArrayOutputStream()
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(8192)
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        baos.write(buf, 0, read)
+                    }
+                }
+                return String(baos.toByteArray(), StandardCharsets.UTF_8)
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("Too many redirects")
+    }
+
+    private fun startOrRestartInternal(forceRefreshSub: Boolean): Boolean {
+        val context = ApplicationLoader.applicationContext ?: run {
+            lastError = "Контекст приложения ещё не готов"
+            return false
+        }
+
+        var nodes = if (!forceRefreshSub) getCachedNodes() else emptyList()
+        if (nodes.isEmpty() && TgConfig.vpnSubUrl.isNotEmpty()) {
+            try {
+                nodes = fetchOrParseAllNodes(TgConfig.vpnSubUrl)
+                if (nodes.isNotEmpty()) {
+                    saveNodes(nodes)
+                }
+            } catch (e: Throwable) {
+                lastError = "Подписка недоступна: ${e.message}"
+                if (!forceRefreshSub) {
+                    nodes = getCachedNodes()
+                }
+            }
+        }
+        if (nodes.isEmpty()) {
+            lastError = "Нет VLESS-серверов"
+            return false
+        }
+
+        if (!ensureLibboxSetup(context)) {
+            return false
+        }
+
+        val candidates = buildOrderedCandidates(nodes)
+        val desiredPort = if (socksPort > 0 && isPortReusable(socksPort)) socksPort else allocateLocalPort()
+        if (desiredPort <= 0) {
+            lastError = "Не найден свободный локальный порт"
+            return false
+        }
+
+        for ((idx, node) in candidates) {
+            val latency = measureTcpLatency(node.server, node.port, 2200)
+            if (latency < 0 && candidates.size > 1 && TgConfig.vpnAutoFailover) {
+                continue
+            }
+            val configJson = buildSingBoxConfigJson(node, desiredPort)
+            try {
+                Libbox.checkConfig(configJson)
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager config rejected for ${node.name}", e)
+                lastError = "Конфиг ${node.name}: ${e.message}"
+                continue
+            }
+
+            try {
+                val server = ensureCommandServer()
+                server.startOrReloadService(configJson, OverrideOptions())
+                socksPort = desiredPort
+                running = true
+                activeNodeName = node.name
+                lastLatencyMs = if (latency > 0) latency else measureTcpLatency("127.0.0.1", desiredPort, 500)
+                lastError = ""
+                TgConfig.vpnLastNodeName = node.name
+                if (TgConfig.vpnSelectedIndex >= 0 && TgConfig.vpnSelectedIndex != idx) {
+                    TgConfig.vpnSelectedIndex = idx
+                }
+                applyTelegramProxy(desiredPort)
+                scheduleMonitorLoop()
+                return true
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager startOrReloadService failed for ${node.name}", e)
+                lastError = e.message ?: "Ошибка ядра sing-box"
+            }
+        }
+
+        // Last resort if all health checks timed out (e.g. slow LTE handshake), try first valid node anyway
+        val (_, fallbackNode) = candidates.first()
+        val fallbackConfig = buildSingBoxConfigJson(fallbackNode, desiredPort)
+        return try {
+            Libbox.checkConfig(fallbackConfig)
+            val server = ensureCommandServer()
+            server.startOrReloadService(fallbackConfig, OverrideOptions())
+            socksPort = desiredPort
+            running = true
+            activeNodeName = fallbackNode.name
+            lastLatencyMs = -1
+            lastError = ""
+            TgConfig.vpnLastNodeName = fallbackNode.name
+            applyTelegramProxy(desiredPort)
+            scheduleMonitorLoop()
+            true
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager fallback failed", e)
+            lastError = e.message ?: "Серверы недоступны"
+            false
+        }
+    }
+
+    private fun buildOrderedCandidates(nodes: List<VlessNode>): List<Pair<Int, VlessNode>> {
+        val selected = TgConfig.vpnSelectedIndex
+        if (selected in nodes.indices) {
+            val ordered = ArrayList<Pair<Int, VlessNode>>(nodes.size)
+            ordered.add(selected to nodes[selected])
+            if (TgConfig.vpnAutoFailover) {
+                for (i in nodes.indices) {
+                    if (i != selected) ordered.add(i to nodes[i])
+                }
+            }
+            return ordered
+        }
+        val measured = nodes.mapIndexed { i, node ->
+            val ms = measureTcpLatency(node.server, node.port, 1600)
+            Triple(i, node, if (ms > 0) ms else Int.MAX_VALUE)
+        }.sortedBy { it.third }
+        return measured.map { it.first to it.second }
+    }
+
+    private fun ensureLibboxSetup(context: Context): Boolean {
+        if (setupDone.get()) return true
+        return try {
+            val baseDir = File(context.filesDir, "sb").apply { mkdirs() }
+            val workDir = File(baseDir, "w").apply { mkdirs() }
+            val tempDir = File(baseDir, "t").apply { mkdirs() }
+            val options = SetupOptions().apply {
+                basePath = baseDir.absolutePath
+                workingPath = workDir.absolutePath
+                tempPath = tempDir.absolutePath
+                fixAndroidStack = true
+                commandServerListenPort = 0
+                commandServerSecret = ""
+                logMaxLines = 200L
+                debug = false
+                crashReportSource = "drawgram"
+                oomKillerEnabled = false
+                oomKillerDisabled = true
+            }
+            Libbox.setup(options)
+            setupDone.set(true)
+            true
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager Libbox.setup failed", e)
+            lastError = "Libbox setup: ${e.message}"
+            false
+        }
+    }
+
+    private fun ensureCommandServer(): CommandServer {
+        commandServer?.let { return it }
+        val handler = object : CommandServerHandler {
+            override fun connectSSHAgent(): Int = 0
+            override fun getSystemProxyStatus(): SystemProxyStatus =
+                SystemProxyStatus().apply {
+                    available = false
+                    enabled = false
+                }
+            override fun serviceReload() {}
+            override fun serviceStop() {}
+            override fun setSystemProxyEnabled(enabled: Boolean) {}
+            override fun triggerNativeCrash() {}
+            override fun writeDebugMessage(message: String?) {
+                if (!message.isNullOrEmpty()) {
+                    FileLog.d("sing-box: $message")
+                }
+            }
+        }
+        val platform = object : PlatformInterface {
+            override fun autoDetectInterfaceControl(fd: Int) {}
+            override fun cancelNotification(identifier: String?, id: Int) {}
+            override fun checkPlatformShell() {}
+            override fun clearDNSCache() {}
+            override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {}
+            override fun closeNeighborMonitor(listener: NeighborUpdateListener?) {}
+            override fun createBridge(options: BridgeOptions?): BridgeSession =
+                throw UnsupportedOperationException("bridge disabled")
+            override fun findConnectionOwner(
+                ipProtocol: Int,
+                sourceAddress: String?,
+                sourcePort: Int,
+                destinationAddress: String?,
+                destinationPort: Int
+            ): ConnectionOwner = ConnectionOwner()
+            override fun getInterfaces(): NetworkInterfaceIterator =
+                object : NetworkInterfaceIterator {
+                    override fun hasNext(): Boolean = false
+                    override fun next(): NetworkInterface = throw NoSuchElementException()
+                }
+            override fun includeAllNetworks(): Boolean = false
+            override fun localDNSTransport(): LocalDNSTransport? = null
+            override fun lookupSFTPServer(): String = ""
+            override fun lookupUser(username: String?): PlatformUser =
+                throw UnsupportedOperationException("lookupUser disabled")
+            override fun openShellSession(
+                user: PlatformUser?,
+                command: String?,
+                args: StringIterator?,
+                workingDir: String?,
+                rows: Int,
+                cols: Int
+            ): ShellSession = throw UnsupportedOperationException("shell disabled")
+            override fun openTun(options: TunOptions?): Int =
+                throw UnsupportedOperationException("TUN disabled")
+            override fun readSystemSSHHostKey(): String = ""
+            override fun readWIFIState(): WIFIState? = null
+            override fun registerMyInterface(name: String?) {}
+            override fun sendNotification(notification: Notification?) {}
+            override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {}
+            override fun startNeighborMonitor(listener: NeighborUpdateListener?) {}
+            override fun tailscaleHostname(): String = ""
+            override fun underNetworkExtension(): Boolean = false
+            override fun usePlatformAutoDetectInterfaceControl(): Boolean = false
+            override fun usePlatformBridge(): Boolean = false
+            override fun usePlatformShell(): Boolean = false
+        }
+        val server = Libbox.newCommandServer(handler, platform)
+        server.start()
+        commandServer = server
+        return server
+    }
+
+    private fun stopInternal(clearTelegramProxy: Boolean) {
+        monitorFuture?.cancel(false)
+        monitorFuture = null
+        running = false
+        socksPort = 0
+        activeNodeName = ""
+        lastLatencyMs = -1
+        try {
+            commandServer?.closeService()
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager closeService", e)
+        }
+        if (clearTelegramProxy) {
+            clearTelegramProxyIfVpnOwned()
+        }
+    }
+
+    private fun scheduleMonitorLoop() {
+        monitorFuture?.cancel(false)
+        monitorFuture = executor.scheduleWithFixedDelay({
+            if (!TgConfig.vpnEnabled) {
+                stopInternal(clearTelegramProxy = true)
+                return@scheduleWithFixedDelay
+            }
+            val port = socksPort
+            val localOk = port > 0 && measureTcpLatency("127.0.0.1", port, 1500) >= 0
+            if (!localOk) {
+                FileLog.w("DrawGramVpnManager: local SOCKS5 port $port died, restarting sing-box")
+                startOrRestartInternal(forceRefreshSub = false)
+            }
+        }, 45, 45, TimeUnit.SECONDS)
+    }
+
+    private fun buildSingBoxConfigJson(node: VlessNode, listenPort: Int): String {
+        val resolvedServer = resolveServerAddressPreferIpv4(node.server)
+        val outbound = JSONObject().apply {
+            put("type", "vless")
+            put("tag", "vless-out")
+            put("server", resolvedServer)
+            put("server_port", node.port)
+            put("uuid", node.uuid)
+            put("packet_encoding", "xudp")
+            if (node.flow.isNotEmpty() && (node.transportType == "tcp" || node.transportType == "raw")) {
+                put("flow", node.flow)
+            }
+
+            if (node.security == "tls" || node.security == "reality") {
+                val sniHost = node.sni.ifEmpty { node.host.ifEmpty { node.server } }
+                val tlsObj = JSONObject().apply {
+                    put("enabled", true)
+                    if (sniHost.isNotEmpty()) {
+                        put("server_name", sniHost)
+                    }
+                    if (node.allowInsecure) {
+                        put("insecure", true)
+                    }
+                    if (node.alpn.isNotEmpty()) {
+                        put("alpn", JSONArray(node.alpn))
+                    }
+                    val fp = node.fingerprint.ifEmpty {
+                        if (node.security == "reality") "chrome" else ""
+                    }
+                    if (fp.isNotEmpty()) {
+                        put("utls", JSONObject().apply {
+                            put("enabled", true)
+                            put("fingerprint", fp)
+                        })
+                    }
+                    if (node.security == "reality") {
+                        put("reality", JSONObject().apply {
+                            put("enabled", true)
+                            put("public_key", node.publicKey)
+                            put("short_id", node.shortId)
+                        })
+                    }
+                }
+                put("tls", tlsObj)
+            }
+
+            when (node.transportType) {
+                "ws" -> {
+                    put("transport", JSONObject().apply {
+                        put("type", "ws")
+                        put("path", node.path.ifEmpty { "/" })
+                        val wsHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                        if (wsHost.isNotEmpty()) {
+                            put("headers", JSONObject().apply {
+                                put("Host", wsHost)
+                            })
+                        }
+                    })
+                }
+                "grpc" -> {
+                    put("transport", JSONObject().apply {
+                        put("type", "grpc")
+                        if (node.serviceName.isNotEmpty()) {
+                            put("service_name", node.serviceName)
+                        }
+                    })
+                }
+                "http", "h2" -> {
+                    put("transport", JSONObject().apply {
+                        put("type", "http")
+                        put("path", node.path.ifEmpty { "/" })
+                        val httpHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                        if (httpHost.isNotEmpty()) {
+                            put("host", JSONArray().apply { put(httpHost) })
+                        }
+                    })
+                }
+                "httpupgrade" -> {
+                    put("transport", JSONObject().apply {
+                        put("type", "httpupgrade")
+                        put("path", node.path.ifEmpty { "/" })
+                        val upHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                        if (upHost.isNotEmpty()) {
+                            put("host", upHost)
+                        }
+                    })
+                }
+            }
+        }
+
+        val root = JSONObject().apply {
+            put("log", JSONObject().apply {
+                put("disabled", false)
+                put("level", "warn")
+            })
+            put("dns", JSONObject().apply {
+                put("servers", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("type", "udp")
+                        put("tag", "dns-direct")
+                        put("server", "77.88.8.8")
+                    })
+                    put(JSONObject().apply {
+                        put("type", "udp")
+                        put("tag", "dns-remote")
+                        put("server", "8.8.8.8")
+                        put("detour", "vless-out")
+                    })
+                })
+                put("final", "dns-remote")
+            })
+            put("inbounds", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("type", "socks")
+                    put("tag", "socks-in")
+                    put("listen", "127.0.0.1")
+                    put("listen_port", listenPort)
+                })
+            })
+            put("outbounds", JSONArray().apply {
+                put(outbound)
+                put(JSONObject().apply {
+                    put("type", "direct")
+                    put("tag", "direct")
+                })
+            })
+            put("route", JSONObject().apply {
+                put("final", "vless-out")
+                put("default_domain_resolver", "dns-direct")
+                put("auto_detect_interface", false)
+            })
+        }
+        return root.toString()
+    }
+
+    private fun resolveServerAddressPreferIpv4(host: String): String {
+        if (TextUtils.isEmpty(host)) return host
+        // Fast check for IPv4 or IPv6 literal
+        val bare = host.removeSurrounding("[", "]")
+        if (bare.all { it in '0'..'9' || it == '.' } || bare.contains(':')) {
+            return bare
+        }
+        return try {
+            val addrs = InetAddress.getAllByName(host)
+            val ipv4 = addrs.firstOrNull { it is Inet4Address }?.hostAddress
+            ipv4 ?: addrs.firstOrNull()?.hostAddress ?: host
+        } catch (_: Throwable) {
+            host
+        }
+    }
+
+    private fun applyTelegramProxy(port: Int) {
+        try {
+            val prefs = MessagesController.getGlobalMainSettings()
+            prefs.edit()
+                .putBoolean("proxy_enabled", true)
+                .putString("proxy_ip", "127.0.0.1")
+                .putInt("proxy_port", port)
+                .putInt("proxy_type", ProxySettings.typeToInt(ProxySettings.Type.SOCKS5))
+                .putBoolean(PREF_VPN_PROXY_TAG, true)
+                .remove("proxy_user")
+                .remove("proxy_pass")
+                .remove("proxy_secret")
+                .remove("proxy_auto_disabled")
+                .apply()
+            val settings = ProxySettings.fromSharedPreferences(prefs)
+            ConnectionsManager.setProxySettings(true, settings)
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager applyTelegramProxy failed", e)
+        }
+    }
+
+    private fun clearTelegramProxyIfVpnOwned() {
+        try {
+            val prefs = MessagesController.getGlobalMainSettings()
+            val owned = prefs.getBoolean(PREF_VPN_PROXY_TAG, false)
+            val currentIp = prefs.getString("proxy_ip", "")
+            if (owned && "127.0.0.1" == currentIp) {
+                prefs.edit()
+                    .putBoolean("proxy_enabled", false)
+                    .putBoolean(PREF_VPN_PROXY_TAG, false)
+                    .remove("proxy_ip")
+                    .remove("proxy_port")
+                    .apply()
+                ConnectionsManager.setProxySettings(false, null)
+            }
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager clearTelegramProxyIfVpnOwned failed", e)
+        }
+    }
+
+    private fun allocateLocalPort(): Int {
+        try {
+            val p = Libbox.availablePort(10808)
+            if (p in 1025..65535) return p
+        } catch (_: Throwable) {
+        }
+        return try {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        } catch (_: Throwable) {
+            10808
+        }
+    }
+
+    private fun isPortReusable(port: Int): Boolean {
+        if (running && commandServer != null) return true
+        return try {
+            ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).close()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun measureTcpLatency(host: String, port: Int, timeoutMs: Int): Int {
+        if (host.isEmpty() || port !in 1..65535) return -1
+        val start = System.currentTimeMillis()
+        return try {
+            Socket().use { socket ->
+                val resolved = resolveServerAddressPreferIpv4(host)
+                socket.connect(InetSocketAddress(resolved, port), timeoutMs)
+                (System.currentTimeMillis() - start).toInt().coerceAtLeast(1)
+            }
+        } catch (_: Throwable) {
+            -1
+        }
+    }
+}

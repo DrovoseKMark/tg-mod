@@ -690,6 +690,14 @@ void setSystemLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode
     }
 }
 
+void setDeviceModel(JNIEnv *env, jclass c, jint instanceNum, jstring deviceModel, jboolean forceReset) {
+    const char *deviceModelStr = deviceModel != nullptr ? env->GetStringUTFChars(deviceModel, 0) : nullptr;
+    ConnectionsManager::getInstance(instanceNum).setDeviceModel(deviceModelStr != nullptr ? std::string(deviceModelStr) : std::string(), forceReset == JNI_TRUE);
+    if (deviceModelStr != nullptr) {
+        env->ReleaseStringUTFChars(deviceModel, deviceModelStr);
+    }
+}
+
 void init(JNIEnv *env, jclass c, jint instanceNum, jint version, jint layer, jint apiId, jstring deviceModel, jstring systemVersion, jstring appVersion, jstring langCode, jstring systemLangCode, jstring configPath, jstring logPath, jstring regId, jstring cFingerprint, jstring installerId, jstring packageId, jint timezoneOffset, jlong userId, jboolean userPremium, jboolean enablePushConnection, jboolean hasNetwork, jint networkType, jint performanceClass) {
     const char *deviceModelStr = env->GetStringUTFChars(deviceModel, 0);
     const char *systemVersionStr = env->GetStringUTFChars(systemVersion, 0);
@@ -770,6 +778,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setLangCode", "(ILjava/lang/String;)V", (void *) setLangCode},
         {"native_setRegId", "(ILjava/lang/String;)V", (void *) setRegId},
         {"native_setSystemLangCode", "(ILjava/lang/String;)V", (void *) setSystemLangCode},
+        {"native_setDeviceModel", "(ILjava/lang/String;Z)V", (void *) setDeviceModel},
         {"native_switchBackend", "(IZ)V", (void *) switchBackend},
         {"native_pauseNetwork", "(I)V", (void *) pauseNetwork},
         {"native_resumeNetwork", "(IZ)V", (void *) resumeNetwork},

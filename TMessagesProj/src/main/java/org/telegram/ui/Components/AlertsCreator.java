@@ -8053,7 +8053,7 @@ public class AlertsCreator {
             long clientUserId = UserConfig.getInstance(currentAccount).getClientUserId();
             ArrayList<TLObject> actionParticipants = messages
                     .stream()
-                    .filter(a -> !a.isEphemeral())
+                    .filter(a -> !a.isEphemeral() && (a.messageOwner == null || !a.messageOwner.ayuDeleted))
                     .mapToLong(MessageObject::getFromChatId)
                     .distinct()
                     .mapToObj(fromId -> {

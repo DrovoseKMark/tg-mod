@@ -37,6 +37,29 @@ public class AyuMessagesController {
     private AyuMessagesController() {
     }
 
+    public void deleteDeletedMessages(int accountId, long dialogId, List<Integer> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) {
+            return;
+        }
+        long userId = UserConfig.getInstance(accountId).getClientUserId();
+        ArrayList<Integer> idsCopy = new ArrayList<>(messageIds);
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                for (Integer id : idsCopy) {
+                    if (id != null && id > 0) {
+                        if (dialogId != 0) {
+                            AyuData.getDeletedMessageDao().delete(userId, dialogId, id);
+                        } else {
+                            AyuData.getDeletedMessageDao().deleteByMessageId(userId, id);
+                        }
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e("AyuMessagesController deleteDeletedMessages failed", e);
+            }
+        });
+    }
+
     public static AyuMessagesController getInstance() {
         if (instance == null) {
             synchronized (AyuMessagesController.class) {
@@ -50,6 +73,9 @@ public class AyuMessagesController {
 
     public void onMessageDeleted(AyuSavePreferences prefs) {
         if (prefs == null || prefs.getMessage() == null || !AyuConfig.saveDeletedMessages) {
+            return;
+        }
+        if (prefs.getDialogId() == prefs.getUserId()) {
             return;
         }
         if (TgConfig.isPeerMuted(prefs.getDialogId())) {

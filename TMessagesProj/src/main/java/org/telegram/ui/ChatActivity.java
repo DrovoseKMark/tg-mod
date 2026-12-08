@@ -24854,7 +24854,7 @@ public class ChatActivity extends BaseFragment implements
                 scheduleNowDialog.dismiss();
                 scheduleNowDialog = null;
             }
-            if (AyuConfig.saveDeletedMessages && !sent && !movedToScheduled && chatMode != MODE_SCHEDULED && currentEncryptedChat == null && markAsDeletedMessages != null && !markAsDeletedMessages.isEmpty()) {
+            if (AyuConfig.saveDeletedMessages && !sent && !movedToScheduled && chatMode != MODE_SCHEDULED && currentEncryptedChat == null && dialog_id != getUserConfig().getClientUserId() && markAsDeletedMessages != null && !markAsDeletedMessages.isEmpty()) {
                 ArrayList<Integer> remaining = new ArrayList<>();
                 boolean updated = false;
                 for (int msg_id : markAsDeletedMessages) {
@@ -24862,7 +24862,9 @@ public class ChatActivity extends BaseFragment implements
                     if (msg == null && mergeDialogId != 0) {
                         msg = messagesDict[1].get(msg_id);
                     }
-                    if (msg != null && msg.messageOwner != null && !(msg.messageOwner instanceof TLRPC.TL_messageService)
+                    if (!com.radolyn.ayugram.utils.AyuState.isUserDeleting(currentAccount, msg_id)
+                            && msg != null && msg.messageOwner != null && !msg.messageOwner.ayuDeleted
+                            && !(msg.messageOwner instanceof TLRPC.TL_messageService)
                             && (!UserObject.isBot(currentUser) || AyuConfig.isSaveDeletedMessageForBots())) {
                         AyuMessagesController.getInstance().onMessageDeleted(
                                 AyuSavePreferences.fromMessage(currentAccount, msg.messageOwner)

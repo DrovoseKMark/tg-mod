@@ -16702,12 +16702,28 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         currentTimeString = new SpannableStringBuilder(timeString);
         if (currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.ayuDeleted) {
-            String delMark = AyuConfig.getDeletedMark();
-            SpannableStringBuilder markSpan = new SpannableStringBuilder(delMark);
-            if (AyuConfig.fadeDeletedMessages && delMark.length() > 0) {
-                markSpan.setSpan(new android.text.style.ForegroundColorSpan(0xFFE55353), 0, delMark.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int markType = AyuConfig.deletedMarkType;
+            int markColor = AyuConfig.getDeletedMarkColor();
+            if (markType == AyuConfig.MARK_TYPE_NONE) {
+                // Hidden mark
+            } else if (markType == AyuConfig.MARK_TYPE_CUSTOM) {
+                String delMark = AyuConfig.getDeletedMark();
+                if (delMark.length() > 0) {
+                    SpannableStringBuilder markSpan = new SpannableStringBuilder(delMark);
+                    markSpan.setSpan(new android.text.style.ForegroundColorSpan(markColor), 0, delMark.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    currentTimeString = new SpannableStringBuilder(TextUtils.concat(markSpan, " ", currentTimeString));
+                }
+            } else {
+                int iconRes = AyuConfig.getDeletedMarkDrawableRes();
+                if (iconRes != 0) {
+                    SpannableStringBuilder markSpan = new SpannableStringBuilder("*");
+                    ColoredImageSpan markImageSpan = new ColoredImageSpan(iconRes, ColoredImageSpan.ALIGN_CENTER);
+                    markImageSpan.setSize(dp(13));
+                    markImageSpan.setOverrideColor(markColor);
+                    markSpan.setSpan(markImageSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    currentTimeString = new SpannableStringBuilder(TextUtils.concat(markSpan, " ", currentTimeString));
+                }
             }
-            currentTimeString = new SpannableStringBuilder(TextUtils.concat(markSpan, " ", currentTimeString));
         } else if (edited
                 && AyuConfig.saveMessagesHistory
                 && !TextUtils.isEmpty(AyuConfig.getEditedMark())

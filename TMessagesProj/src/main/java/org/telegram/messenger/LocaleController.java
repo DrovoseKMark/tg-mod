@@ -3242,6 +3242,9 @@ public class LocaleController {
                 return getString("Online", R.string.Online);
             }
         }
+        if (user != null && user.id == UserConfig.getInstance(currentAccount).getClientUserId() && !com.radolyn.ayugram.AyuConfig.sendOnlinePackets) {
+            return getString("Lately", R.string.Lately);
+        }
         if (user == null || user.status == null || user.status.expires == 0 || UserObject.isDeleted(user) || user instanceof TLRPC.TL_userEmpty) {
             return getString("ALongTimeAgo", R.string.ALongTimeAgo);
         } else {

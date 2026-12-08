@@ -12343,8 +12343,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } else {
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
+                    } else if (!com.radolyn.ayugram.AyuConfig.sendOnlinePackets) {
+                        newString2 = LocaleController.getString(R.string.Lately);
                     } else {
                         newString2 = LocaleController.getString(R.string.Online);
+                    }
+                    if (onlineTextView != null && !mediaHeaderVisible) {
+                        int key = com.radolyn.ayugram.AyuConfig.sendOnlinePackets && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
+                        onlineTextView.setTag(key);
+                        if (!isPulledDown) {
+                            onlineTextView.setTextColor(applyPeerColor(getThemedColor(key), true, com.radolyn.ayugram.AyuConfig.sendOnlinePackets));
+                        }
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -12559,8 +12568,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     // the status is hidden over the fallback photo, which the description explains
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
+                    } else if (!com.radolyn.ayugram.AyuConfig.sendOnlinePackets) {
+                        newString2 = LocaleController.getString(R.string.Lately);
                     } else {
                         newString2 = LocaleController.getString(R.string.Online);
+                    }
+                    if (onlineTextView != null && !mediaHeaderVisible) {
+                        int key = com.radolyn.ayugram.AyuConfig.sendOnlinePackets && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
+                        onlineTextView.setTag(key);
+                        if (!isPulledDown) {
+                            onlineTextView.setTextColor(applyPeerColor(getThemedColor(key), true, com.radolyn.ayugram.AyuConfig.sendOnlinePackets));
+                        }
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);

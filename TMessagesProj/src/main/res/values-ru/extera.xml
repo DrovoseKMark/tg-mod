@@ -1465,7 +1465,7 @@
   <string name="DrawHideArchiveInfo">Убирает Архив из списка чатов и при потягивании вниз.</string>
   <string name="AyuDeletedStyleInfo">Приглушать удалённые сообщения и подсвечивать метку удаления как в оригинальном AyuGram.</string>
   <string name="DrawCameraFlipTapAndSwipe">Тап и свайп вверх/вниз</string>
-  <string name="AyuDeletedStyle">Стиль и затемнение удалённых</string>
+  <string name="AyuDeletedStyle">Полупрозрачные удалёнки</string>
   <string name="DrawCustomHeaderTextInfo">Текст вверху вместо DrawGram (оставьте пустым для стандартного).</string>
   <string name="DrawOtaAutoCheck">Проверять OTA при запуске</string>
   <string name="DrawDeleteMyMessagesConfirm">Удалить все ваши исходящие сообщения в этом чате для всех?</string>
@@ -1488,4 +1488,22 @@
   <string name="DrawLocalNameSet">Задать локальное имя</string>
   <string name="DrawSpamStopped">Спам остановлен</string>
   <string name="DrawSpoofDeviceHeader">Устройство и OTA-обновления</string>
+  <string name="DrawVpnHeader">Встроенный VLESS VPN (sing-box)</string>
+  <string name="DrawVpnEnable">Встроенный VLESS VPN</string>
+  <string name="DrawVpnEnableInfo">Пускает Telegram, звонки, вход и OTA через локальный sing-box туннель.</string>
+  <string name="DrawVpnSubUrl">Ссылка подписки или VLESS-ключи</string>
+  <string name="DrawVpnSubUrlHint">Вставьте https://... подписку или строки vless://...</string>
+  <string name="DrawVpnServer">Сервер VPN</string>
+  <string name="DrawVpnServerAuto">Авто (самый быстрый)</string>
+  <string name="DrawVpnRefresh">Обновить и проверить серверы</string>
+  <string name="DrawVpnRouteCalls">Звонки Telegram через VPN</string>
+  <string name="DrawVpnForceTcpCalls">Принудительный TCP в звонках</string>
+  <string name="DrawVpnStatusOff">Выключен</string>
+  <string name="DrawVpnStatusConnecting">Подключение...</string>
+  <string name="AyuDeletedMarkStyle">Метка удалёнок</string>
+  <string name="AyuDeletedMarkNone">Убрать значок</string>
+  <string name="AyuDeletedMarkTrash">Корзинка</string>
+  <string name="AyuDeletedMarkCross">Крестик</string>
+  <string name="AyuDeletedMarkEye">Глазик</string>
+  <string name="AyuDeletedMarkCustom">Свой текст</string>
 </resources>

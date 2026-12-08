@@ -14955,7 +14955,7 @@ public class MessagesStorage extends BaseController {
                         if (data != null) {
                             TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             message.readAttachPath(data, currentUser);
-                            if (AyuConfig.saveDeletedMessages && !AyuState.getDeleteScheduledMessages()) {
+                            if (AyuConfig.saveDeletedMessages && !AyuState.getDeleteScheduledMessages() && did != currentUser && !AyuState.isUserDeleting(currentAccount, message.id)) {
                                 AyuMessagesController.getInstance().onMessageDeleted(AyuSavePreferences.fromMessage(currentAccount, message));
                             }
                             if (deletedMessages != null) {

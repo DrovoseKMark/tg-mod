@@ -1,13 +1,26 @@
 package com.exteragram.messenger.preferences
 
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.radolyn.ayugram.AyuConfig
 import com.radolyn.ayugram.AyuConstants
 import com.radolyn.ayugram.messages.AyuMessagesController
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
+import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
@@ -92,27 +105,30 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.CustomizationHeader)))
         items.add(
-            uButton(
-                AyuItem.DELETED_MARK_TEXT,
-                LocaleController.getString(R.string.DeletedMarkText),
-                R.drawable.msg_delete,
-                AyuConfig.getDeletedMark()
+            uCheck(
+                AyuItem.FADE_DELETED_MESSAGES,
+                LocaleController.getString(R.string.AyuDeletedStyle),
+                AyuConfig.fadeDeletedMessages,
+                LocaleController.getString(R.string.AyuDeletedStyleInfo)
             )
         )
+        items.add(
+            uButton(
+                AyuItem.DELETED_MARK_TEXT,
+                LocaleController.getString(R.string.AyuDeletedMarkStyle),
+                getCurrentMarkIcon(),
+                getCurrentMarkLabel()
+            )
+        )
+        buildColorDotsRow()?.let { row ->
+            items.add(UItem.asCustom(row, 54))
+        }
         items.add(
             uButton(
                 AyuItem.EDITED_MARK_TEXT,
                 LocaleController.getString(R.string.EditedMarkText),
                 R.drawable.msg_edit,
                 AyuConfig.getEditedMark()
-            )
-        )
-        items.add(
-            uCheck(
-                AyuItem.FADE_DELETED_MESSAGES,
-                LocaleController.getString(R.string.AyuDeletedStyle),
-                AyuConfig.fadeDeletedMessages,
-                LocaleController.getString(R.string.AyuDeletedStyleInfo)
             )
         )
         items.add(uCheck(AyuItem.SHOW_FROM_CHANNEL, LocaleController.getString(R.string.ShowFromChannel), AyuConfig.showFromChannel))
@@ -187,16 +203,7 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
                 AyuConfig.putBoolean("keepAliveService", AyuConfig.keepAliveService)
                 ApplicationLoader.startPushService()
             }
-            AyuItem.DELETED_MARK_TEXT -> showMarkEditDialog(
-                title = LocaleController.getString(R.string.DeletedMarkText),
-                subtitle = LocaleController.getString(R.string.ChangeDeletedMarkInfo),
-                currentValue = AyuConfig.getDeletedMark(),
-                defaultValue = AyuConstants.DEFAULT_DELETED_MARK
-            ) { value ->
-                AyuConfig.deletedMarkText = value
-                AyuConfig.putString("deletedMarkText", value)
-                listView?.adapter?.update(true)
-            }
+            AyuItem.DELETED_MARK_TEXT -> showDeletedMarkStyleDialog()
             AyuItem.EDITED_MARK_TEXT -> showMarkEditDialog(
                 title = LocaleController.getString(R.string.EditedMarkText),
                 subtitle = LocaleController.getString(R.string.ChangeEditedMarkInfo),
@@ -262,6 +269,142 @@ class AyuPreferencesActivity : BasePreferencesActivity() {
             .create()
         showDialog(dialog)
         AndroidUtilities.showKeyboard(editText)
+    }
+
+    private fun getCurrentMarkIcon(): Int = when (AyuConfig.deletedMarkType) {
+        AyuConfig.MARK_TYPE_TRASH -> R.drawable.msg_delete
+        AyuConfig.MARK_TYPE_CROSS -> R.drawable.msg_close
+        AyuConfig.MARK_TYPE_NONE -> R.drawable.msg_block
+        AyuConfig.MARK_TYPE_CUSTOM -> R.drawable.msg_edit
+        else -> R.drawable.msg_seen
+    }
+
+    private fun getCurrentMarkLabel(): String = when (AyuConfig.deletedMarkType) {
+        AyuConfig.MARK_TYPE_TRASH -> LocaleController.getString(R.string.AyuDeletedMarkTrash)
+        AyuConfig.MARK_TYPE_CROSS -> LocaleController.getString(R.string.AyuDeletedMarkCross)
+        AyuConfig.MARK_TYPE_NONE -> LocaleController.getString(R.string.AyuDeletedMarkNone)
+        AyuConfig.MARK_TYPE_CUSTOM -> AyuConfig.getDeletedMark()
+        else -> LocaleController.getString(R.string.AyuDeletedMarkEye)
+    }
+
+    private fun buildColorDotsRow(): View? {
+        val context = parentActivity ?: return null
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12f), dp(6f), dp(12f), dp(8f))
+        }
+        val dotViews = ArrayList<View>(AyuConfig.DELETED_MARK_COLORS.size)
+        for (i in AyuConfig.DELETED_MARK_COLORS.indices) {
+            val color = AyuConfig.DELETED_MARK_COLORS[i]
+            val dotView = object : View(context) {
+                private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    this.color = color
+                }
+                private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = dp(2f).toFloat()
+                    this.color = Theme.getColor(Theme.key_windowBackgroundWhite)
+                }
+
+                override fun onDraw(canvas: Canvas) {
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val radius = (minOf(width, height) / 2f) - dp(3f)
+                    if (radius <= 0f) return
+                    canvas.drawCircle(cx, cy, radius, fillPaint)
+                    if (AyuConfig.deletedMarkColorIndex == i) {
+                        canvas.drawCircle(cx, cy, radius - dp(3.5f), ringPaint)
+                    }
+                }
+            }
+            dotView.setOnClickListener {
+                AyuConfig.deletedMarkColorIndex = i
+                AyuConfig.putInt("deletedMarkColorIndex", i)
+                dotViews.forEach { it.invalidate() }
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+            }
+            dotViews.add(dotView)
+            row.addView(
+                dotView,
+                LinearLayout.LayoutParams(0, dp(38f), 1f)
+            )
+        }
+        return row
+    }
+
+    private fun showDeletedMarkStyleDialog() {
+        val context = parentActivity ?: return
+        data class MarkOption(val type: Int, val iconRes: Int, val label: String)
+        val options = listOf(
+            MarkOption(AyuConfig.MARK_TYPE_NONE, R.drawable.msg_block, LocaleController.getString(R.string.AyuDeletedMarkNone)),
+            MarkOption(AyuConfig.MARK_TYPE_TRASH, R.drawable.msg_delete, LocaleController.getString(R.string.AyuDeletedMarkTrash)),
+            MarkOption(AyuConfig.MARK_TYPE_CROSS, R.drawable.msg_close, LocaleController.getString(R.string.AyuDeletedMarkCross)),
+            MarkOption(AyuConfig.MARK_TYPE_EYE, R.drawable.msg_seen, LocaleController.getString(R.string.AyuDeletedMarkEye)),
+            MarkOption(AyuConfig.MARK_TYPE_CUSTOM, R.drawable.msg_edit, LocaleController.getString(R.string.AyuDeletedMarkCustom))
+        )
+        val listLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4f), 0, dp(4f))
+        }
+        val dialogHolder = arrayOfNulls<AlertDialog>(1)
+        val textColor = Theme.getColor(Theme.key_dialogTextBlack)
+        val iconColor = Theme.getColor(Theme.key_dialogIcon)
+        val accentColor = Theme.getColor(Theme.key_dialogTextBlue2)
+        for (opt in options) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Theme.getSelectorDrawable(false)
+                setPadding(dp(22f), dp(12f), dp(22f), dp(12f))
+            }
+            val iv = ImageView(context).apply {
+                setImageDrawable(ContextCompat.getDrawable(context, opt.iconRes)?.mutate())
+                colorFilter = PorterDuffColorFilter(
+                    if (AyuConfig.deletedMarkType == opt.type) accentColor else iconColor,
+                    PorterDuff.Mode.SRC_IN
+                )
+            }
+            val tv = TextView(context).apply {
+                text = opt.label
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
+                setTextColor(if (AyuConfig.deletedMarkType == opt.type) accentColor else textColor)
+            }
+            row.addView(iv, LinearLayout.LayoutParams(dp(24f), dp(24f)).apply { marginEnd = dp(18f) })
+            row.addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            row.setOnClickListener {
+                dialogHolder[0]?.dismiss()
+                if (opt.type == AyuConfig.MARK_TYPE_CUSTOM) {
+                    showMarkEditDialog(
+                        title = LocaleController.getString(R.string.DeletedMarkText),
+                        subtitle = LocaleController.getString(R.string.ChangeDeletedMarkInfo),
+                        currentValue = AyuConfig.getDeletedMark(),
+                        defaultValue = AyuConstants.DEFAULT_DELETED_MARK
+                    ) { value ->
+                        AyuConfig.deletedMarkText = value
+                        AyuConfig.putString("deletedMarkText", value)
+                        AyuConfig.deletedMarkType = AyuConfig.MARK_TYPE_CUSTOM
+                        AyuConfig.putInt("deletedMarkType", AyuConfig.MARK_TYPE_CUSTOM)
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+                        listView?.adapter?.update(true)
+                    }
+                } else {
+                    AyuConfig.deletedMarkType = opt.type
+                    AyuConfig.putInt("deletedMarkType", opt.type)
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+                    listView?.adapter?.update(true)
+                }
+            }
+            listLayout.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val dialog = AlertDialog.Builder(context, resourceProvider)
+            .setTitle(LocaleController.getString(R.string.AyuDeletedMarkStyle))
+            .setView(listLayout)
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+            .create()
+        dialogHolder[0] = dialog
+        showDialog(dialog)
     }
 
     private fun showClearDatabaseDialog() {

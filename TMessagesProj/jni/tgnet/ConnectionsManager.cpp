@@ -3900,6 +3900,23 @@ void ConnectionsManager::setSystemLangCode(std::string langCode) {
     });
 }
 
+void ConnectionsManager::setDeviceModel(std::string deviceModel, bool forceReset) {
+    scheduleTask([&, deviceModel, forceReset] {
+        if (!forceReset && currentDeviceModel == deviceModel) {
+            return;
+        }
+        currentDeviceModel = deviceModel;
+        for (auto & datacenter : datacenters) {
+            datacenter.second->resetInitVersion();
+        }
+        saveConfig();
+        updateDcSettings(0, false, false);
+        if (currentDatacenterId != 0) {
+            reconnect(currentDatacenterId, ConnectionTypeGeneric);
+        }
+    });
+}
+
 void ConnectionsManager::resumeNetwork(bool partial) {
     scheduleTask([&, partial] {
         if (lastMonotonicPauseTime != 0) {

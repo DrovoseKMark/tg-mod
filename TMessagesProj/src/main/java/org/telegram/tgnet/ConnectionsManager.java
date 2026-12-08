@@ -804,6 +804,13 @@ public class ConnectionsManager extends BaseController {
         }
 
         native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
+        String lastAppliedModel = TgConfig.INSTANCE.getString("appliedDeviceModel", "");
+        if (!TextUtils.isEmpty(deviceModel) && !deviceModel.equals(lastAppliedModel)) {
+            TgConfig.INSTANCE.putString("appliedDeviceModel", deviceModel);
+            if (!TextUtils.isEmpty(TgConfig.getSpoofDeviceModel())) {
+                native_setDeviceModel(currentAccount, deviceModel, true);
+            }
+        }
         checkConnection();
     }
 
@@ -833,6 +840,27 @@ public class ConnectionsManager extends BaseController {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             native_setSystemLangCode(a, langCode);
         }
+    }
+
+    public static void setSpoofDeviceModelAll(String customModel) {
+        String resolved = resolveEffectiveDeviceModel(customModel);
+        com.exteragram.messenger.preferences.TgConfig.INSTANCE.putString("appliedDeviceModel", resolved);
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            native_setDeviceModel(a, resolved, true);
+        }
+    }
+
+    public static String resolveEffectiveDeviceModel(String customModel) {
+        if (customModel != null && !customModel.trim().isEmpty()) {
+            return customModel.trim();
+        }
+        String fallback;
+        try {
+            fallback = android.os.Build.MANUFACTURER + android.os.Build.MODEL;
+        } catch (Exception e) {
+            fallback = "Android unknown";
+        }
+        return fallback;
     }
 
     public void switchBackend(boolean restart) {
@@ -1143,6 +1171,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setLangCode(int currentAccount, String langCode);
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
+    public static native void native_setDeviceModel(int currentAccount, String deviceModel, boolean forceReset);
     public static native void native_setJava(boolean useJavaByteBuffers);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);

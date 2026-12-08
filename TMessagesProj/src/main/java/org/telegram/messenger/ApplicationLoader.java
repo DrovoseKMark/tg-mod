@@ -420,6 +420,7 @@ public class ApplicationLoader extends Application implements Provider {
         AppIconController.fixLauncherIconIfNeeded();
         ProxyRotationController.init();
         ProxyPingController.init();
+        com.exteragram.messenger.vpn.DrawGramVpnManager.startOnLaunchIfEnabled();
 
         // extera debug
         HeapMonitor.init();
@@ -592,6 +593,9 @@ public class ApplicationLoader extends Application implements Provider {
             return;
         }
         try {
+            if (com.exteragram.messenger.vpn.DrawGramVpnManager.isRunning()) {
+                return;
+            }
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             boolean autoDisabled = preferences.getBoolean(PREF_PROXY_AUTO_DISABLED, false);
 

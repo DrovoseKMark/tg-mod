@@ -6,11 +6,14 @@ import com.exteragram.messenger.cameraStabilization
 import com.exteragram.messenger.extendedFramesPerSecond
 import com.exteragram.messenger.preferOriginalQuality
 import com.exteragram.messenger.updater.DrawGramOtaUpdater
+import com.exteragram.messenger.vpn.DrawGramVpnDialogs
+import com.exteragram.messenger.vpn.DrawGramVpnManager
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
+import org.telegram.tgnet.ConnectionsManager
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.BulletinFactory
@@ -45,6 +48,15 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         CAMERA_STABILIZATION,
         PREFER_ORIGINAL_STREAM,
         SHADOW_MEDIA,
+
+        HEADER_VPN,
+        VPN_ENABLE,
+        VPN_SUB_URL,
+        VPN_SERVER,
+        VPN_REFRESH,
+        VPN_ROUTE_CALLS,
+        VPN_FORCE_TCP_CALLS,
+        SHADOW_VPN,
 
         HEADER_DEVICE_OTA,
         SPOOF_DEVICE_MODEL,
@@ -176,6 +188,61 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         )
         items.add(UItem.asShadow(null))
 
+        items.add(UItem.asHeader(LocaleController.getString(R.string.DrawVpnHeader)))
+        items.add(
+            uCheck(
+                TgItem.VPN_ENABLE,
+                LocaleController.getString(R.string.DrawVpnEnable),
+                TgConfig.vpnEnabled,
+                DrawGramVpnManager.getStatusSummary() + "\n" + LocaleController.getString(R.string.DrawVpnEnableInfo)
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.VPN_SUB_URL,
+                LocaleController.getString(R.string.DrawVpnSubUrl),
+                R.drawable.msg_link2,
+                if (TgConfig.vpnSubUrl.isEmpty()) "Не задана" else "Настроена (${DrawGramVpnManager.getCachedNodes().size})"
+            )
+        )
+        val nodes = DrawGramVpnManager.getCachedNodes()
+        val selectedServerLabel = when {
+            nodes.isEmpty() -> "—"
+            TgConfig.vpnSelectedIndex in nodes.indices -> nodes[TgConfig.vpnSelectedIndex].name
+            else -> LocaleController.getString(R.string.DrawVpnServerAuto)
+        }
+        items.add(
+            uButton(
+                TgItem.VPN_SERVER,
+                LocaleController.getString(R.string.DrawVpnServer),
+                R.drawable.msg_list,
+                selectedServerLabel
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.VPN_REFRESH,
+                LocaleController.getString(R.string.DrawVpnRefresh),
+                R.drawable.msg_retry,
+                if (DrawGramVpnManager.lastLatencyMs > 0) "${DrawGramVpnManager.lastLatencyMs} мс" else ""
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.VPN_ROUTE_CALLS,
+                LocaleController.getString(R.string.DrawVpnRouteCalls),
+                TgConfig.vpnRouteCalls
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.VPN_FORCE_TCP_CALLS,
+                LocaleController.getString(R.string.DrawVpnForceTcpCalls),
+                TgConfig.vpnForceTcpCalls
+            )
+        )
+        items.add(UItem.asShadow(null))
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.DrawSpoofDeviceHeader)))
         items.add(
             uButton(
@@ -283,15 +350,61 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.PREFER_ORIGINAL_STREAM -> toggleBooleanSettingAndRefresh(item) {
                 preferOriginalQuality = !preferOriginalQuality
             }
+            TgItem.VPN_ENABLE -> {
+                val next = !TgConfig.vpnEnabled
+                if (next && TgConfig.vpnSubUrl.isEmpty() && DrawGramVpnManager.getCachedNodes().isEmpty()) {
+                    DrawGramVpnDialogs.showSubInputDialog(this) {
+                        listView?.adapter?.update(true)
+                    }
+                } else {
+                    TgConfig.vpnEnabled = next
+                    listView?.adapter?.update(true)
+                    if (next) {
+                        DrawGramVpnManager.startOrRestartAsync(false) { _, msg ->
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show()
+                            listView?.adapter?.update(true)
+                        }
+                    } else {
+                        DrawGramVpnManager.stopAsync {
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, "VLESS VPN выключен").show()
+                            listView?.adapter?.update(true)
+                        }
+                    }
+                }
+            }
+            TgItem.VPN_SUB_URL -> DrawGramVpnDialogs.showSubInputDialog(this) {
+                listView?.adapter?.update(true)
+            }
+            TgItem.VPN_SERVER -> DrawGramVpnDialogs.showServerPickerDialog(this) {
+                listView?.adapter?.update(true)
+            }
+            TgItem.VPN_REFRESH -> {
+                if (TgConfig.vpnSubUrl.isEmpty() && DrawGramVpnManager.getCachedNodes().isEmpty()) {
+                    DrawGramVpnDialogs.showSubInputDialog(this) {
+                        listView?.adapter?.update(true)
+                    }
+                } else {
+                    DrawGramVpnDialogs.refreshWithProgress(this, TgConfig.vpnSubUrl, TgConfig.vpnEnabled) {
+                        listView?.adapter?.update(true)
+                    }
+                }
+            }
+            TgItem.VPN_ROUTE_CALLS -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.vpnRouteCalls = !TgConfig.vpnRouteCalls
+            }
+            TgItem.VPN_FORCE_TCP_CALLS -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.vpnForceTcpCalls = !TgConfig.vpnForceTcpCalls
+            }
             TgItem.SPOOF_DEVICE_MODEL -> showInputDialog(
                 title = LocaleController.getString(R.string.DrawSpoofDeviceModel),
                 subtitle = LocaleController.getString(R.string.DrawSpoofDeviceModelInfo),
                 currentValue = TgConfig.spoofDeviceModel
             ) { value ->
                 TgConfig.spoofDeviceModel = value
+                ConnectionsManager.setSpoofDeviceModelAll(value)
                 BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
-                    "Модель сохранена. Перезапустите клиент или войдите заново для применения на сервере."
+                    "Модель применена к соединению (${value.ifEmpty { "по умолчанию" }})."
                 ).show()
                 listView?.adapter?.update(true)
             }

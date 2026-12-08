@@ -758,7 +758,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         session.flags = 1;
         session.current = true;
         session.platform = "Android";
-        session.device_model = Build.MANUFACTURER + " " + Build.MODEL;
+        String spoofModel = com.exteragram.messenger.preferences.TgConfig.getSpoofDeviceModel();
+        session.device_model = !TextUtils.isEmpty(spoofModel) ? spoofModel : (Build.MANUFACTURER + " " + Build.MODEL);
         session.system_version = "SDK " + Build.VERSION.SDK_INT;
         session.app_name = "Telegram Android";
         session.app_version = "";

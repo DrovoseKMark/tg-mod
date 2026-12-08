@@ -51,6 +51,9 @@ public interface DeletedMessageDao {
     @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId")
     void delete(long userId, long dialogId, int messageId);
 
+    @Query("DELETE FROM deletedmessage WHERE userId = :userId AND messageId = :messageId")
+    void deleteByMessageId(long userId, int messageId);
+
     @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId")
     void deleteForDialog(long userId, long dialogId);
 

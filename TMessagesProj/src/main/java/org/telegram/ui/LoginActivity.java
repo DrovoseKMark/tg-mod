@@ -570,6 +570,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public boolean onFragmentCreate() {
+        com.exteragram.messenger.vpn.DrawGramVpnManager.startOnLaunchIfEnabled();
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.newSuggestionsAvailable);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxySettingsChanged);
@@ -9309,6 +9310,20 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 .translate(AndroidUtilities.dp(6), -AndroidUtilities.dp(12));
         options.setColors(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon));
 
+        ActionBarMenuSubItem vpnItem = options.add();
+        vpnItem.setTextAndIcon("Встроенный VLESS VPN", R.drawable.msg_secret);
+        vpnItem.setTextColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
+        vpnItem.setIconColor(proxyIconColor, PorterDuff.Mode.SRC_IN);
+        vpnItem.setSubtext(com.exteragram.messenger.vpn.DrawGramVpnManager.getStatusSummary());
+        vpnItem.setItemHeight(56);
+        vpnItem.setOnClickListener(v -> {
+            options.dismiss();
+            com.exteragram.messenger.vpn.DrawGramVpnDialogs.showQuickVpnMenu(this, (Runnable) () -> {
+                updateProxyButton(false, true);
+                updateLoginOptionsProxyItem(false);
+            });
+        });
+
         ActionBarMenuSubItem proxyItem = options.add();
         proxyItem.setTextAndIcon(getString(R.string.ProxySettings), 0, proxyDrawable);
         proxyItem.setTextColor(getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
@@ -9393,6 +9408,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
             proxyDrawable.setConnected(true, connected, animated);
             showProxyButtonDelayed();
+        } else if (currentViewNum == VIEW_PHONE_INPUT) {
+            proxyDrawable.setConnected(com.exteragram.messenger.preferences.TgConfig.getVpnEnabled(), connected, animated);
+            showProxyButton(true, animated);
         } else {
             showProxyButton(false, animated);
         }

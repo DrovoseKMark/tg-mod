@@ -423,9 +423,12 @@ public final class DrawGramOtaUpdater {
 
     private static HttpURLConnection openGetConnection(String targetUrl, String token, boolean isGitHubApi) throws Exception {
         String currentUrl = targetUrl;
+        java.net.Proxy activeProxy = com.exteragram.messenger.vpn.DrawGramVpnManager.getActiveJavaProxy();
         for (int redirects = 0; redirects < 6; redirects++) {
             URL url = new URL(currentUrl);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            HttpURLConnection conn = (HttpURLConnection) (activeProxy != java.net.Proxy.NO_PROXY
+                    ? url.openConnection(activeProxy)
+                    : url.openConnection());
             conn.setRequestMethod("GET");
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);

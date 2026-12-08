@@ -6,6 +6,31 @@ public class AyuState {
     private static final AyuStateVariable allowReadPacket = new AyuStateVariable();
     private static final AyuStateVariable automaticallyScheduled = new AyuStateVariable();
     private static final AyuStateVariable deleteScheduledMessages = new AyuStateVariable();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> userDeletingIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void markUserDeleting(int account, java.util.List<Integer> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (Integer id : messageIds) {
+            if (id != null) {
+                userDeletingIds.put(account + ":" + id, now);
+            }
+        }
+    }
+
+    public static boolean isUserDeleting(int account, int messageId) {
+        Long ts = userDeletingIds.get(account + ":" + messageId);
+        if (ts == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() - ts > 20000L) {
+            userDeletingIds.remove(account + ":" + messageId);
+            return false;
+        }
+        return true;
+    }
 
     public static void setAllowReadPacket(boolean val, int resetAfter) {
         allowReadPacket.setValue(val, resetAfter);

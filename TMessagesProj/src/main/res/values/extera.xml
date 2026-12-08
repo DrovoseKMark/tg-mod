@@ -1531,4 +1531,22 @@
   <string name="DrawLocalNameSet">Set local name</string>
   <string name="DrawSpamStopped">Spam stopped</string>
   <string name="DrawSpoofDeviceHeader">Device &amp; Updates</string>
+  <string name="DrawVpnHeader">Embedded VLESS VPN (sing-box)</string>
+  <string name="DrawVpnEnable">Enable embedded VLESS VPN</string>
+  <string name="DrawVpnEnableInfo">Routes Telegram, calls, login and OTA through local sing-box tunnel.</string>
+  <string name="DrawVpnSubUrl">Subscription URL or VLESS keys</string>
+  <string name="DrawVpnSubUrlHint">https://... subscription URL or vless://... lines</string>
+  <string name="DrawVpnServer">Active server</string>
+  <string name="DrawVpnServerAuto">Auto (fastest)</string>
+  <string name="DrawVpnRefresh">Refresh &amp; test servers</string>
+  <string name="DrawVpnRouteCalls">Route Telegram calls through VPN</string>
+  <string name="DrawVpnForceTcpCalls">Force TCP relay for calls</string>
+  <string name="DrawVpnStatusOff">Disabled</string>
+  <string name="DrawVpnStatusConnecting">Connecting...</string>
+  <string name="AyuDeletedMarkStyle">Deleted mark style</string>
+  <string name="AyuDeletedMarkNone">Hide mark</string>
+  <string name="AyuDeletedMarkTrash">Trash bin</string>
+  <string name="AyuDeletedMarkCross">Cross</string>
+  <string name="AyuDeletedMarkEye">Eye (AyuGram)</string>
+  <string name="AyuDeletedMarkCustom">Custom text</string>
 </resources>

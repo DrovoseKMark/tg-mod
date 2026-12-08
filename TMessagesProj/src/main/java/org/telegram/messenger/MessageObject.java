@@ -12168,7 +12168,7 @@ public class MessageObject {
         if (ChatObject.isChannelAndNotMegaGroup(chat) && message.action instanceof TLRPC.TL_messageActionChatJoinedByRequest) {
             return false;
         }
-        if (message.id < 0) {
+        if (message.ayuDeleted || message.id < 0) {
             return true;
         }
         if (chat == null && message.peer_id != null && message.peer_id.channel_id != 0) {

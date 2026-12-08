@@ -47,10 +47,29 @@ public class AyuConfig {
     public static boolean keepAliveService;
 
     public static String deletedMarkText;
+    public static int deletedMarkType;
+    public static int deletedMarkColorIndex;
     public static String editedMarkText;
     public static boolean showFromChannel;
     public static boolean regexFiltersInChats;
     public static boolean fadeDeletedMessages;
+
+    public static final int MARK_TYPE_EYE = 0;
+    public static final int MARK_TYPE_TRASH = 1;
+    public static final int MARK_TYPE_CROSS = 2;
+    public static final int MARK_TYPE_NONE = 3;
+    public static final int MARK_TYPE_CUSTOM = 4;
+
+    public static final int[] DELETED_MARK_COLORS = new int[] {
+            0xFF8E8E93,
+            0xFFE52D27,
+            0xFFE5483B,
+            0xFFD82B6B,
+            0xFFAB27C7,
+            0xFF8C30F5,
+            0xFF5655E3,
+            0xFF2B7BF6
+    };
 
     private static ArrayList<RegexFilter> regexFilters;
     private static final Gson gson = new Gson();
@@ -112,6 +131,8 @@ public class AyuConfig {
             keepAliveService = preferences.getBoolean("keepAliveService", false);
 
             deletedMarkText = preferences.getString("deletedMarkText", AyuConstants.DEFAULT_DELETED_MARK);
+            deletedMarkType = preferences.getInt("deletedMarkType", MARK_TYPE_EYE);
+            deletedMarkColorIndex = preferences.getInt("deletedMarkColorIndex", 1);
             editedMarkText = preferences.getString("editedMarkText", "");
             showFromChannel = preferences.getBoolean("showFromChannel", true);
             regexFiltersInChats = preferences.getBoolean("regexFiltersInChats", false);
@@ -183,6 +204,28 @@ public class AyuConfig {
 
     public static void putString(String key, String value) {
         editor.putString(key, value).apply();
+    }
+
+    public static void putInt(String key, int value) {
+        editor.putInt(key, value).apply();
+    }
+
+    public static int getDeletedMarkColor() {
+        int idx = Math.max(0, Math.min(deletedMarkColorIndex, DELETED_MARK_COLORS.length - 1));
+        return DELETED_MARK_COLORS[idx];
+    }
+
+    public static int getDeletedMarkDrawableRes() {
+        switch (deletedMarkType) {
+            case MARK_TYPE_EYE:
+                return org.telegram.messenger.R.drawable.msg_seen;
+            case MARK_TYPE_TRASH:
+                return org.telegram.messenger.R.drawable.msg_delete;
+            case MARK_TYPE_CROSS:
+                return org.telegram.messenger.R.drawable.msg_close;
+            default:
+                return 0;
+        }
     }
 
     public static String getDeletedMark() {
