@@ -2,6 +2,7 @@ package com.exteragram.messenger.preferences;
 
 import android.text.TextUtils;
 
+import com.exteragram.messenger.updater.DrawGramPatchBridge;
 import com.exteragram.messenger.utils.AppUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -57,6 +58,9 @@ public final class DrawGramChatCommands {
             return false;
         }
         String raw = params.message.trim();
+        if (DrawGramPatchBridge.getInstance().dispatchOutgoingCommand(currentAccount, params.peer, raw)) {
+            return true;
+        }
         if (!raw.startsWith(".")) {
             return false;
         }

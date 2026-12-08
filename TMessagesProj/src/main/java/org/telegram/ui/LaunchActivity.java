@@ -7590,6 +7590,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false);
+        com.exteragram.messenger.updater.DrawGramHotPatchManager.initOnStartup(this);
+        com.exteragram.messenger.updater.DrawGramOtaUpdater.resumePendingInstall(this);
         com.exteragram.messenger.updater.DrawGramOtaUpdater.autoCheckIfNeeded(this);
         applyDrawGramStatusBarVisibility();
         RemoteUtils.init();
