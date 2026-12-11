@@ -364,14 +364,19 @@ object DrawGramVpnManager {
         val direct = parseAnySupportedText(rawText)
         if (direct.isNotEmpty()) return direct
 
-        val cleaned = rawText.replace("\r", "").replace("\n", "").replace(" ", "").trim()
+        // Strip #profile-title / #subscription-userinfo header lines before Base64 decoding
+        val nonCommentLines = rawText.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .joinToString("")
+        val cleaned = nonCommentLines.replace(" ", "")
         val normalizedB64 = cleaned.replace('-', '+').replace('_', '/')
         val padded = when (normalizedB64.length % 4) {
             2 -> "$normalizedB64=="
             3 -> "$normalizedB64="
             else -> normalizedB64
         }
-        val candidates = listOf(rawText.trim(), cleaned, normalizedB64, padded)
+        val candidates = listOf(rawText.trim(), nonCommentLines, cleaned, normalizedB64, padded)
         for (candidate in candidates) {
             for (flags in intArrayOf(Base64.DEFAULT, Base64.NO_WRAP, Base64.URL_SAFE)) {
                 try {
@@ -391,7 +396,133 @@ object DrawGramVpnManager {
             val jsonNodes = parseSingBoxJsonOutbounds(trimmed)
             if (jsonNodes.isNotEmpty()) return jsonNodes
         }
+        if (trimmed.contains("\nproxies:") || trimmed.startsWith("proxies:")) {
+            val yamlNodes = parseClashYamlProxies(trimmed)
+            if (yamlNodes.isNotEmpty()) return yamlNodes
+        }
         return parseUriLines(trimmed)
+    }
+
+    private fun parseClashYamlProxies(yamlText: String): List<VlessNode> {
+        val result = ArrayList<VlessNode>()
+        var inProxies = false
+        var current = HashMap<String, String>()
+        fun flushCurrent() {
+            if (current.isEmpty()) return
+            val type = current["type"]?.lowercase().orEmpty()
+            val server = current["server"].orEmpty()
+            val port = current["port"]?.toIntOrNull() ?: 0
+            val name = current["name"].orEmpty().ifEmpty { "$server:$port" }
+            if (server.isNotEmpty() && port in 1..65535) {
+                when (type) {
+                    "vless" -> {
+                        val uuid = current["uuid"].orEmpty()
+                        if (uuid.isNotEmpty()) {
+                            val sec = if (current["public-key"] != null) "reality" else if (current["tls"] == "true") "tls" else "none"
+                            result.add(
+                                VlessNode(
+                                    name = name,
+                                    uuid = uuid,
+                                    server = server,
+                                    port = port,
+                                    flow = current["flow"].orEmpty(),
+                                    security = sec,
+                                    sni = current["servername"].orEmpty().ifEmpty { current["sni"].orEmpty() },
+                                    fingerprint = current["client-fingerprint"].orEmpty(),
+                                    publicKey = current["public-key"].orEmpty(),
+                                    shortId = current["short-id"].orEmpty(),
+                                    transportType = current["network"].orEmpty().lowercase().ifEmpty { "tcp" },
+                                    path = current["path"].orEmpty(),
+                                    host = current["host"].orEmpty(),
+                                    allowInsecure = current["skip-cert-verify"] == "true",
+                                    protocol = "vless"
+                                )
+                            )
+                        }
+                    }
+                    "hysteria2" -> {
+                        val pw = current["password"].orEmpty()
+                        if (pw.isNotEmpty()) {
+                            result.add(
+                                VlessNode(
+                                    name = name,
+                                    uuid = "",
+                                    server = server,
+                                    port = port,
+                                    security = "tls",
+                                    sni = current["sni"].orEmpty().ifEmpty { server },
+                                    allowInsecure = current["skip-cert-verify"] == "true",
+                                    protocol = "hysteria2",
+                                    password = pw,
+                                    obfsType = current["obfs"].orEmpty(),
+                                    obfsPassword = current["obfs-password"].orEmpty()
+                                )
+                            )
+                        }
+                    }
+                    "trojan" -> {
+                        val pw = current["password"].orEmpty()
+                        if (pw.isNotEmpty()) {
+                            result.add(
+                                VlessNode(
+                                    name = name,
+                                    uuid = "",
+                                    server = server,
+                                    port = port,
+                                    security = "tls",
+                                    sni = current["sni"].orEmpty().ifEmpty { server },
+                                    allowInsecure = current["skip-cert-verify"] == "true",
+                                    protocol = "trojan",
+                                    password = pw
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            current = HashMap()
+        }
+        for (raw in yamlText.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            if (line == "proxies:") {
+                inProxies = true
+                continue
+            }
+            if (!inProxies) continue
+            if (!raw.startsWith(" ") && !raw.startsWith("-") && line.endsWith(":")) {
+                flushCurrent()
+                break
+            }
+            if (line.startsWith("- {") && line.endsWith("}")) {
+                flushCurrent()
+                val inner = line.removePrefix("- {").removeSuffix("}")
+                for (pair in inner.split(",")) {
+                    val idx = pair.indexOf(':')
+                    if (idx > 0) {
+                        val k = pair.substring(0, idx).trim().trim('"', '\'')
+                        val v = pair.substring(idx + 1).trim().trim('"', '\'')
+                        current[k] = v
+                    }
+                }
+                flushCurrent()
+                continue
+            }
+            val clean = if (line.startsWith("- ")) {
+                flushCurrent()
+                line.removePrefix("- ").trim()
+            } else {
+                line
+            }
+            val idx = clean.indexOf(':')
+            if (idx > 0) {
+                val k = clean.substring(0, idx).trim().trim('"', '\'')
+                val v = clean.substring(idx + 1).trim().trim('"', '\'')
+                if (v.isNotEmpty()) current[k] = v
+            }
+        }
+        flushCurrent()
+        return result
     }
 
     private fun parseSingBoxJsonOutbounds(jsonText: String): List<VlessNode> {
@@ -665,6 +796,7 @@ object DrawGramVpnManager {
                 }
                 if (fetchedForUrl.isEmpty() && lastBodyPreview.isNotEmpty()) {
                     FileLog.w("DrawGramVpnManager sub returned unrecognized body: $lastBodyPreview")
+                    lastError = "Ответ сервера: $lastBodyPreview"
                 }
                 for (n in fetchedForUrl) {
                     if (result.none { it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password }) {
@@ -729,6 +861,7 @@ object DrawGramVpnManager {
                 readTimeout = 15000
                 setRequestProperty("User-Agent", userAgentOverride)
                 setRequestProperty("Accept", "*/*")
+                setRequestProperty("Accept-Encoding", "gzip, identity")
                 setRequestProperty("X-HWID", hwid)
                 setRequestProperty("X-Device-OS", "Android")
                 setRequestProperty("X-Ver-OS", osVer)
@@ -758,14 +891,30 @@ object DrawGramVpnManager {
                     throw IllegalStateException("HTTP $code")
                 }
                 val baos = ByteArrayOutputStream()
-                conn.inputStream.use { input ->
+                conn.inputStream.use { rawIn ->
                     val buf = ByteArray(8192)
                     var read: Int
-                    while (input.read(buf).also { read = it } != -1) {
+                    while (rawIn.read(buf).also { read = it } != -1) {
                         baos.write(buf, 0, read)
                     }
                 }
-                return String(baos.toByteArray(), StandardCharsets.UTF_8)
+                val rawBytes = baos.toByteArray()
+                val contentEncoding = conn.contentEncoding.orEmpty().lowercase()
+                val isGzipMagic = rawBytes.size >= 2 && rawBytes[0] == 0x1f.toByte() && rawBytes[1] == 0x8b.toByte()
+                val decodedBytes = if (contentEncoding.contains("gzip") || isGzipMagic) {
+                    java.util.zip.GZIPInputStream(rawBytes.inputStream()).use { gz ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var r: Int
+                        while (gz.read(buf).also { r = it } != -1) {
+                            out.write(buf, 0, r)
+                        }
+                        out.toByteArray()
+                    }
+                } else {
+                    rawBytes
+                }
+                return String(decodedBytes, StandardCharsets.UTF_8)
             } finally {
                 conn.disconnect()
             }

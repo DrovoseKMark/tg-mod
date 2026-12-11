@@ -44,7 +44,7 @@ public final class DrawGramOtaUpdater {
     private static final Pattern SHA256_LINE_PATTERN = Pattern.compile("(?i)(?:HOTPATCH_SHA256|SHA256)\\s*[:=]\\s*([a-f0-9]{64})");
     private static final Pattern ENTRY_LINE_PATTERN = Pattern.compile("(?i)HOTPATCH_ENTRY\\s*[:=]\\s*([A-Za-z0-9_.$]+)");
     private static final String KEY_OTA_LAST_TAG = "otaLastTag";
-    private static final String BUILT_RELEASE_TAG = "v13.2.2-11";
+    private static final String BUILT_RELEASE_TAG = "v13.2.2-12";
 
     private static volatile boolean checkedOnStart = false;
     private static volatile File pendingInstallFile = null;
