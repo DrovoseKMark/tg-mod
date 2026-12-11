@@ -186,6 +186,37 @@ object TgConfig {
         }
 
     @JvmStatic
+    var vpnUserAgentIndex: Int
+        get() = preferences.getInt("vpnUserAgentIndex", 0)
+        set(value) {
+            preferences.edit().putInt("vpnUserAgentIndex", value).apply()
+        }
+
+    @JvmStatic
+    fun getSelectedVpnUserAgentLabel(): String = when (vpnUserAgentIndex) {
+        1 -> "INCY (Инси)"
+        2 -> "Karing"
+        3 -> "NekoBox"
+        4 -> "v2rayNG"
+        5 -> "Hiddify"
+        6 -> "Clash Meta"
+        7 -> "exitFy"
+        else -> "Happ"
+    }
+
+    @JvmStatic
+    fun getSelectedVpnUserAgentValue(): String = when (vpnUserAgentIndex) {
+        1 -> "INCY/1.0 (Android)"
+        2 -> "Karing/1.0.28"
+        3 -> "NekoBox/Android/1.3.8 (Prefer ClashMeta Format)"
+        4 -> "v2rayNG/1.8.29"
+        5 -> "HiddifyNext/2.0.5 (android)"
+        6 -> "ClashMetaForAndroid/2.11.0"
+        7 -> "exitFy/4.0"
+        else -> "Happ/5.2.0/android"
+    }
+
+    @JvmStatic
     fun getLocalName(id: Long): String? {
         if (id == 0L) return null
         val v = preferences.getString("local_name_$id", null)

@@ -53,6 +53,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         VPN_ENABLE,
         VPN_SUB_URL,
         VPN_SERVER,
+        VPN_USER_AGENT,
         VPN_REFRESH,
         VPN_ROUTE_CALLS,
         VPN_FORCE_TCP_CALLS,
@@ -221,6 +222,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         )
         items.add(
             uButton(
+                TgItem.VPN_USER_AGENT,
+                "Клиент подписки (User-Agent)",
+                R.drawable.msg_bot,
+                TgConfig.getSelectedVpnUserAgentLabel()
+            )
+        )
+        items.add(
+            uButton(
                 TgItem.VPN_REFRESH,
                 LocaleController.getString(R.string.DrawVpnRefresh),
                 R.drawable.msg_retry,
@@ -376,6 +385,9 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 listView?.adapter?.update(true)
             }
             TgItem.VPN_SERVER -> DrawGramVpnDialogs.showServerPickerDialog(this) {
+                listView?.adapter?.update(true)
+            }
+            TgItem.VPN_USER_AGENT -> DrawGramVpnDialogs.showUserAgentPickerDialog(this) {
                 listView?.adapter?.update(true)
             }
             TgItem.VPN_REFRESH -> {

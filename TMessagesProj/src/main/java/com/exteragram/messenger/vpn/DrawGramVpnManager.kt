@@ -84,7 +84,12 @@ object DrawGramVpnManager {
         val serviceName: String = "",
         val alpn: List<String> = emptyList(),
         val allowInsecure: Boolean = false,
-        val rawUri: String = ""
+        val rawUri: String = "",
+        val protocol: String = "vless",
+        val password: String = "",
+        val obfsType: String = "",
+        val obfsPassword: String = "",
+        val rawOutboundJson: String = ""
     ) {
         fun toJson(): JSONObject = JSONObject().apply {
             put("name", name)
@@ -104,14 +109,23 @@ object DrawGramVpnManager {
             put("alpn", JSONArray(alpn))
             put("allowInsecure", allowInsecure)
             put("rawUri", rawUri)
+            put("protocol", protocol)
+            put("password", password)
+            put("obfsType", obfsType)
+            put("obfsPassword", obfsPassword)
+            put("rawOutboundJson", rawOutboundJson)
         }
 
         companion object {
             fun fromJson(obj: JSONObject): VlessNode? {
+                val protocol = obj.optString("protocol", "vless")
                 val uuid = obj.optString("uuid", "")
+                val password = obj.optString("password", "")
+                val rawOutboundJson = obj.optString("rawOutboundJson", "")
                 val server = obj.optString("server", "")
                 val port = obj.optInt("port", 0)
-                if (uuid.isEmpty() || server.isEmpty() || port !in 1..65535) return null
+                if (rawOutboundJson.isEmpty() && (server.isEmpty() || port !in 1..65535)) return null
+                if (protocol == "vless" && uuid.isEmpty() && rawOutboundJson.isEmpty()) return null
                 val alpnArr = obj.optJSONArray("alpn")
                 val alpnList = ArrayList<String>()
                 if (alpnArr != null) {
@@ -137,7 +151,12 @@ object DrawGramVpnManager {
                     serviceName = obj.optString("serviceName", ""),
                     alpn = alpnList,
                     allowInsecure = obj.optBoolean("allowInsecure", false),
-                    rawUri = obj.optString("rawUri", "")
+                    rawUri = obj.optString("rawUri", ""),
+                    protocol = protocol,
+                    password = password,
+                    obfsType = obj.optString("obfsType", ""),
+                    obfsPassword = obj.optString("obfsPassword", ""),
+                    rawOutboundJson = rawOutboundJson
                 )
             }
         }
@@ -342,18 +361,22 @@ object DrawGramVpnManager {
     @JvmStatic
     fun parseNodesFromText(rawText: String): List<VlessNode> {
         if (rawText.isBlank()) return emptyList()
-        val direct = parseVlessLines(rawText)
+        val direct = parseAnySupportedText(rawText)
         if (direct.isNotEmpty()) return direct
 
-        val candidates = listOf(
-            rawText.trim(),
-            rawText.trim().replace('-', '+').replace('_', '/')
-        )
+        val cleaned = rawText.replace("\r", "").replace("\n", "").replace(" ", "").trim()
+        val normalizedB64 = cleaned.replace('-', '+').replace('_', '/')
+        val padded = when (normalizedB64.length % 4) {
+            2 -> "$normalizedB64=="
+            3 -> "$normalizedB64="
+            else -> normalizedB64
+        }
+        val candidates = listOf(rawText.trim(), cleaned, normalizedB64, padded)
         for (candidate in candidates) {
             for (flags in intArrayOf(Base64.DEFAULT, Base64.NO_WRAP, Base64.URL_SAFE)) {
                 try {
                     val decoded = String(Base64.decode(candidate, flags), StandardCharsets.UTF_8)
-                    val parsed = parseVlessLines(decoded)
+                    val parsed = parseAnySupportedText(decoded)
                     if (parsed.isNotEmpty()) return parsed
                 } catch (_: Throwable) {
                 }
@@ -362,16 +385,180 @@ object DrawGramVpnManager {
         return emptyList()
     }
 
-    private fun parseVlessLines(text: String): List<VlessNode> {
+    private fun parseAnySupportedText(text: String): List<VlessNode> {
+        val trimmed = text.trim()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+            val jsonNodes = parseSingBoxJsonOutbounds(trimmed)
+            if (jsonNodes.isNotEmpty()) return jsonNodes
+        }
+        return parseUriLines(trimmed)
+    }
+
+    private fun parseSingBoxJsonOutbounds(jsonText: String): List<VlessNode> {
+        val result = ArrayList<VlessNode>()
+        try {
+            val outbounds: JSONArray = if (jsonText.startsWith("[")) {
+                JSONArray(jsonText)
+            } else {
+                val root = JSONObject(jsonText)
+                root.optJSONArray("outbounds") ?: return emptyList()
+            }
+            val supportedTypes = setOf("vless", "hysteria2", "trojan", "vmess", "shadowsocks")
+            for (i in 0 until outbounds.length()) {
+                val obj = outbounds.optJSONObject(i) ?: continue
+                val type = obj.optString("type", "").lowercase()
+                if (type !in supportedTypes) continue
+                val server = obj.optString("server", "")
+                val port = obj.optInt("server_port", 0)
+                if (server.isEmpty() || port !in 1..65535) continue
+                val tagName = obj.optString("tag", "$server:$port").ifEmpty { "$server:$port" }
+                val clone = JSONObject(obj.toString())
+                clone.put("tag", "vless-out")
+                result.add(
+                    VlessNode(
+                        name = tagName,
+                        uuid = obj.optString("uuid", ""),
+                        server = server,
+                        port = port,
+                        protocol = type,
+                        password = obj.optString("password", ""),
+                        rawOutboundJson = clone.toString()
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    private fun parseUriLines(text: String): List<VlessNode> {
         val result = ArrayList<VlessNode>()
         val lines = text.split('\n', '\r', ' ', ',', ';')
         for (rawLine in lines) {
             val line = rawLine.trim()
-            if (line.startsWith("vless://", ignoreCase = true)) {
-                parseSingleVlessUri(line)?.let { result.add(it) }
+            when {
+                line.startsWith("vless://", ignoreCase = true) -> parseSingleVlessUri(line)?.let { result.add(it) }
+                line.startsWith("hysteria2://", ignoreCase = true) || line.startsWith("hy2://", ignoreCase = true) ->
+                    parseSingleHysteria2Uri(line)?.let { result.add(it) }
+                line.startsWith("trojan://", ignoreCase = true) -> parseSingleTrojanUri(line)?.let { result.add(it) }
+                line.startsWith("vmess://", ignoreCase = true) -> parseSingleVmessUri(line)?.let { result.add(it) }
             }
         }
         return result
+    }
+
+    private fun parseSingleHysteria2Uri(uriStr: String): VlessNode? {
+        return try {
+            val schemeEnd = uriStr.indexOf("://")
+            val normalized = "https://" + uriStr.substring(schemeEnd + 3)
+            val uri = Uri.parse(normalized)
+            val password = URLDecoder.decode(uri.userInfo.orEmpty(), "UTF-8").trim()
+            val server = uri.host?.trim().orEmpty()
+            val port = if (uri.port in 1..65535) uri.port else 443
+            if (password.isEmpty() || server.isEmpty()) return null
+            val fragment = uri.encodedFragment
+            val name = if (!fragment.isNullOrEmpty()) {
+                URLDecoder.decode(fragment.replace("+", "%2B"), "UTF-8").trim()
+            } else {
+                "$server:$port"
+            }
+            fun qp(key: String): String = uri.getQueryParameter(key)?.trim().orEmpty()
+            val insecure = qp("insecure").lowercase() in setOf("1", "true") ||
+                qp("allowInsecure").lowercase() in setOf("1", "true")
+            VlessNode(
+                name = name.ifEmpty { "$server:$port" },
+                uuid = "",
+                server = server,
+                port = port,
+                security = "tls",
+                sni = qp("sni").ifEmpty { server },
+                allowInsecure = insecure,
+                rawUri = uriStr,
+                protocol = "hysteria2",
+                password = password,
+                obfsType = qp("obfs"),
+                obfsPassword = qp("obfs-password")
+            )
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager parseSingleHysteria2Uri failed", e)
+            null
+        }
+    }
+
+    private fun parseSingleTrojanUri(uriStr: String): VlessNode? {
+        return try {
+            val normalized = "https://" + uriStr.substring(9)
+            val uri = Uri.parse(normalized)
+            val password = URLDecoder.decode(uri.userInfo.orEmpty(), "UTF-8").trim()
+            val server = uri.host?.trim().orEmpty()
+            val port = if (uri.port in 1..65535) uri.port else 443
+            if (password.isEmpty() || server.isEmpty()) return null
+            val fragment = uri.encodedFragment
+            val name = if (!fragment.isNullOrEmpty()) {
+                URLDecoder.decode(fragment.replace("+", "%2B"), "UTF-8").trim()
+            } else {
+                "$server:$port"
+            }
+            fun qp(key: String): String = uri.getQueryParameter(key)?.trim().orEmpty()
+            val insecure = qp("allowInsecure").lowercase() in setOf("1", "true") ||
+                qp("insecure").lowercase() in setOf("1", "true")
+            VlessNode(
+                name = name.ifEmpty { "$server:$port" },
+                uuid = "",
+                server = server,
+                port = port,
+                security = qp("security").lowercase().ifEmpty { "tls" },
+                sni = qp("sni").ifEmpty { qp("peer").ifEmpty { server } },
+                fingerprint = qp("fp"),
+                transportType = qp("type").lowercase().ifEmpty { "tcp" },
+                path = qp("path"),
+                host = qp("host"),
+                serviceName = qp("serviceName"),
+                allowInsecure = insecure,
+                rawUri = uriStr,
+                protocol = "trojan",
+                password = password
+            )
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager parseSingleTrojanUri failed", e)
+            null
+        }
+    }
+
+    private fun parseSingleVmessUri(uriStr: String): VlessNode? {
+        return try {
+            val b64 = uriStr.substring(8).trim().replace('-', '+').replace('_', '/')
+            val padded = when (b64.length % 4) {
+                2 -> "$b64=="
+                3 -> "$b64="
+                else -> b64
+            }
+            val json = JSONObject(String(Base64.decode(padded, Base64.DEFAULT), StandardCharsets.UTF_8))
+            val server = json.optString("add", "").trim()
+            val port = json.optString("port", "0").toIntOrNull() ?: json.optInt("port", 0)
+            val uuid = json.optString("id", "").trim()
+            if (server.isEmpty() || port !in 1..65535 || uuid.isEmpty()) return null
+            val name = json.optString("ps", "$server:$port").ifEmpty { "$server:$port" }
+            val net = json.optString("net", "tcp").lowercase().ifEmpty { "tcp" }
+            val tls = json.optString("tls", "").lowercase()
+            VlessNode(
+                name = name,
+                uuid = uuid,
+                server = server,
+                port = port,
+                security = if (tls == "tls") "tls" else "none",
+                sni = json.optString("sni", "").ifEmpty { json.optString("host", "") },
+                fingerprint = json.optString("fp", ""),
+                transportType = net,
+                path = json.optString("path", ""),
+                host = json.optString("host", ""),
+                rawUri = uriStr,
+                protocol = "vmess"
+            )
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager parseSingleVmessUri failed", e)
+            null
+        }
     }
 
     private fun parseSingleVlessUri(uriStr: String): VlessNode? {
@@ -453,10 +640,34 @@ object DrawGramVpnManager {
 
         for (subUrl in urls) {
             try {
-                val body = httpGetDirect(subUrl)
-                val parsed = parseNodesFromText(body)
-                for (n in parsed) {
-                    if (result.none { it.server == n.server && it.port == n.port && it.uuid == n.uuid }) {
+                val primaryUa = TgConfig.getSelectedVpnUserAgentValue()
+                val candidatesUa = linkedSetOf(
+                    primaryUa,
+                    "Happ/5.2.0/android",
+                    "INCY/1.0 (Android)",
+                    "v2rayNG/1.8.29",
+                    "Karing/1.0.28",
+                    "exitFy/4.0"
+                )
+                var fetchedForUrl = emptyList<VlessNode>()
+                var lastBodyPreview = ""
+                for (ua in candidatesUa) {
+                    try {
+                        val body = httpGetDirect(subUrl, ua)
+                        lastBodyPreview = body.trim().take(80).replace("\n", " ")
+                        val parsed = parseNodesFromText(body)
+                        if (parsed.isNotEmpty()) {
+                            fetchedForUrl = parsed
+                            break
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (fetchedForUrl.isEmpty() && lastBodyPreview.isNotEmpty()) {
+                    FileLog.w("DrawGramVpnManager sub returned unrecognized body: $lastBodyPreview")
+                }
+                for (n in fetchedForUrl) {
+                    if (result.none { it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password }) {
                         result.add(n)
                     }
                 }
@@ -502,11 +713,12 @@ object DrawGramVpnManager {
         return sb.toString().trim().ifEmpty { "Android" }
     }
 
-    private fun httpGetDirect(targetUrl: String): String {
+    private fun httpGetDirect(targetUrl: String, userAgentOverride: String = TgConfig.getSelectedVpnUserAgentValue()): String {
         var current = targetUrl
         val hwid = getDeviceHwid()
         val deviceModel = sanitizeHeaderValue("${Build.MANUFACTURER} ${Build.MODEL}")
         val osVer = sanitizeHeaderValue(Build.VERSION.RELEASE)
+        val localeTag = sanitizeHeaderValue(java.util.Locale.getDefault().language)
         val extraHeaders = DrawGramPatchBridge.getInstance().getSubscriptionHeaders()
         for (redirect in 0 until 6) {
             val url = URL(current)
@@ -515,13 +727,14 @@ object DrawGramVpnManager {
                 instanceFollowRedirects = false
                 connectTimeout = 10000
                 readTimeout = 15000
-                setRequestProperty("User-Agent", "Happ/2.0 (Android) DrawGram-VPN")
+                setRequestProperty("User-Agent", userAgentOverride)
                 setRequestProperty("Accept", "*/*")
-                setRequestProperty("x-hwid", hwid)
-                setRequestProperty("x-device-os", "Android")
-                setRequestProperty("x-ver-os", osVer)
-                setRequestProperty("x-device-model", deviceModel)
-                setRequestProperty("x-app-version", BuildVars.BUILD_VERSION_STRING)
+                setRequestProperty("X-HWID", hwid)
+                setRequestProperty("X-Device-OS", "Android")
+                setRequestProperty("X-Ver-OS", osVer)
+                setRequestProperty("X-Device-model", deviceModel)
+                setRequestProperty("X-Device-Locale", localeTag)
+                setRequestProperty("X-App-Version", BuildVars.BUILD_VERSION_STRING)
                 if (extraHeaders != null) {
                     for ((k, v) in extraHeaders) {
                         if (!k.isNullOrBlank() && v != null) {
@@ -810,90 +1023,122 @@ object DrawGramVpnManager {
 
     private fun buildSingBoxConfigJson(node: VlessNode, listenPort: Int): String {
         val resolvedServer = resolveServerAddressPreferIpv4(node.server)
-        val outbound = JSONObject().apply {
-            put("type", "vless")
-            put("tag", "vless-out")
-            put("server", resolvedServer)
-            put("server_port", node.port)
-            put("uuid", node.uuid)
-            put("packet_encoding", "xudp")
-            if (node.flow.isNotEmpty() && (node.transportType == "tcp" || node.transportType == "raw")) {
-                put("flow", node.flow)
-            }
-
-            if (node.security == "tls" || node.security == "reality") {
-                val sniHost = node.sni.ifEmpty { node.host.ifEmpty { node.server } }
-                val tlsObj = JSONObject().apply {
-                    put("enabled", true)
-                    if (sniHost.isNotEmpty()) {
-                        put("server_name", sniHost)
-                    }
-                    if (node.allowInsecure) {
-                        put("insecure", true)
-                    }
-                    if (node.alpn.isNotEmpty()) {
-                        put("alpn", JSONArray(node.alpn))
-                    }
-                    val fp = node.fingerprint.ifEmpty {
-                        if (node.security == "reality") "chrome" else ""
-                    }
-                    if (fp.isNotEmpty()) {
-                        put("utls", JSONObject().apply {
-                            put("enabled", true)
-                            put("fingerprint", fp)
-                        })
-                    }
-                    if (node.security == "reality") {
-                        put("reality", JSONObject().apply {
-                            put("enabled", true)
-                            put("public_key", node.publicKey)
-                            put("short_id", node.shortId)
-                        })
-                    }
+        val outbound = if (node.rawOutboundJson.isNotEmpty()) {
+            JSONObject(node.rawOutboundJson).apply {
+                put("tag", "vless-out")
+                if (has("server") && resolvedServer.isNotEmpty()) {
+                    put("server", resolvedServer)
                 }
-                put("tls", tlsObj)
             }
-
-            when (node.transportType) {
-                "ws" -> {
-                    put("transport", JSONObject().apply {
-                        put("type", "ws")
-                        put("path", node.path.ifEmpty { "/" })
-                        val wsHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
-                        if (wsHost.isNotEmpty()) {
-                            put("headers", JSONObject().apply {
-                                put("Host", wsHost)
+        } else {
+            JSONObject().apply {
+                put("type", node.protocol)
+                put("tag", "vless-out")
+                put("server", resolvedServer)
+                put("server_port", node.port)
+                when (node.protocol) {
+                    "hysteria2" -> {
+                        put("password", node.password)
+                        if (node.obfsType.isNotEmpty() && node.obfsPassword.isNotEmpty()) {
+                            put("obfs", JSONObject().apply {
+                                put("type", node.obfsType)
+                                put("password", node.obfsPassword)
                             })
                         }
-                    })
-                }
-                "grpc" -> {
-                    put("transport", JSONObject().apply {
-                        put("type", "grpc")
-                        if (node.serviceName.isNotEmpty()) {
-                            put("service_name", node.serviceName)
+                    }
+                    "trojan" -> {
+                        put("password", node.password)
+                    }
+                    "vmess" -> {
+                        put("uuid", node.uuid)
+                        put("security", "auto")
+                        put("packet_encoding", "xudp")
+                    }
+                    else -> {
+                        put("uuid", node.uuid)
+                        put("packet_encoding", "xudp")
+                        if (node.flow.isNotEmpty() && (node.transportType == "tcp" || node.transportType == "raw")) {
+                            put("flow", node.flow)
                         }
-                    })
+                    }
                 }
-                "http", "h2" -> {
-                    put("transport", JSONObject().apply {
-                        put("type", "http")
-                        put("path", node.path.ifEmpty { "/" })
-                        val httpHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
-                        if (httpHost.isNotEmpty()) {
-                            put("host", JSONArray().apply { put(httpHost) })
+
+                if (node.security == "tls" || node.security == "reality" || node.protocol == "hysteria2" || node.protocol == "trojan") {
+                    val sniHost = node.sni.ifEmpty { node.host.ifEmpty { node.server } }
+                    val tlsObj = JSONObject().apply {
+                        put("enabled", true)
+                        if (sniHost.isNotEmpty()) {
+                            put("server_name", sniHost)
                         }
-                    })
+                        if (node.allowInsecure) {
+                            put("insecure", true)
+                        }
+                        if (node.alpn.isNotEmpty()) {
+                            put("alpn", JSONArray(node.alpn))
+                        }
+                        val fp = node.fingerprint.ifEmpty {
+                            if (node.security == "reality") "chrome" else ""
+                        }
+                        if (fp.isNotEmpty()) {
+                            put("utls", JSONObject().apply {
+                                put("enabled", true)
+                                put("fingerprint", fp)
+                            })
+                        }
+                        if (node.security == "reality") {
+                            put("reality", JSONObject().apply {
+                                put("enabled", true)
+                                put("public_key", node.publicKey)
+                                put("short_id", node.shortId)
+                            })
+                        }
+                    }
+                    put("tls", tlsObj)
                 }
-                "httpupgrade" -> {
-                    put("transport", JSONObject().apply {
-                        put("type", "httpupgrade")
-                        put("path", node.path.ifEmpty { "/" })
-                        val upHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
-                        if (upHost.isNotEmpty()) {
-                            put("host", upHost)
+
+                if (node.protocol != "hysteria2") {
+                    when (node.transportType) {
+                        "ws" -> {
+                            put("transport", JSONObject().apply {
+                                put("type", "ws")
+                                put("path", node.path.ifEmpty { "/" })
+                                val wsHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                                if (wsHost.isNotEmpty()) {
+                                    put("headers", JSONObject().apply {
+                                        put("Host", wsHost)
+                                    })
+                                }
+                            })
                         }
-                    })
+                        "grpc" -> {
+                            put("transport", JSONObject().apply {
+                                put("type", "grpc")
+                                if (node.serviceName.isNotEmpty()) {
+                                    put("service_name", node.serviceName)
+                                }
+                            })
+                        }
+                        "http", "h2" -> {
+                            put("transport", JSONObject().apply {
+                                put("type", "http")
+                                put("path", node.path.ifEmpty { "/" })
+                                val httpHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                                if (httpHost.isNotEmpty()) {
+                                    put("host", JSONArray().apply { put(httpHost) })
+                                }
+                            })
+                        }
+                        "httpupgrade" -> {
+                            put("transport", JSONObject().apply {
+                                put("type", "httpupgrade")
+                                put("path", node.path.ifEmpty { "/" })
+                                val upHost = node.host.ifEmpty { node.sni.ifEmpty { node.server } }
+                                if (upHost.isNotEmpty()) {
+                                    put("host", upHost)
+                                }
+                            })
+                        }
+                    }
                 }
             }
         }

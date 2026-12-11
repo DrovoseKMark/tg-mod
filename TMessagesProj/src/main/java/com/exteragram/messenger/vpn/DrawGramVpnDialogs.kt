@@ -37,13 +37,14 @@ object DrawGramVpnDialogs {
         }
         val items = arrayOf(
             toggleTitle,
-            "Подписка / VLESS-ключи",
+            "Подписка / ключи",
             "Выбрать сервер ($nodesCount)",
+            "User-Agent: ${TgConfig.getSelectedVpnUserAgentLabel()}",
             "Обновить и проверить пинг"
         )
         fragment.showDialog(
             AlertDialog.Builder(context, fragment.resourceProvider)
-                .setTitle("Встроенный VLESS VPN")
+                .setTitle("Встроенный VPN (VLESS / Hysteria2)")
                 .setItems(items) { _, which ->
                     when (which) {
                         0 -> {
@@ -58,7 +59,7 @@ object DrawGramVpnDialogs {
                                     }
                                 } else {
                                     DrawGramVpnManager.stopAsync {
-                                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info, "VLESS VPN выключен").show()
+                                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info, "VPN выключен").show()
                                         onUpdated?.invoke()
                                     }
                                 }
@@ -67,8 +68,42 @@ object DrawGramVpnDialogs {
                         }
                         1 -> showSubInputDialog(fragment, onUpdated)
                         2 -> showServerPickerDialog(fragment, onUpdated)
-                        3 -> refreshWithProgress(fragment, TgConfig.vpnSubUrl, TgConfig.vpnEnabled, onUpdated)
+                        3 -> showUserAgentPickerDialog(fragment, onUpdated)
+                        4 -> refreshWithProgress(fragment, TgConfig.vpnSubUrl, TgConfig.vpnEnabled, onUpdated)
                     }
+                }
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .create()
+        )
+    }
+
+    @JvmStatic
+    fun showUserAgentPickerDialog(fragment: BaseFragment?, onUpdated: (() -> Unit)? = null) {
+        val context = fragment?.parentActivity ?: return
+        val names = arrayOf(
+            "Happ (по умолчанию)",
+            "INCY (Инси)",
+            "Karing",
+            "NekoBox",
+            "v2rayNG",
+            "Hiddify",
+            "Clash Meta",
+            "exitFy"
+        )
+        val current = TgConfig.vpnUserAgentIndex
+        val labeled = names.mapIndexed { idx, name ->
+            if (idx == current) "✓ $name" else name
+        }.toTypedArray()
+        fragment.showDialog(
+            AlertDialog.Builder(context, fragment.resourceProvider)
+                .setTitle("User-Agent для подписок")
+                .setItems(labeled) { _, which ->
+                    TgConfig.vpnUserAgentIndex = which
+                    BulletinFactory.of(fragment).createSimpleBulletin(
+                        R.raw.info,
+                        "User-Agent: ${TgConfig.getSelectedVpnUserAgentLabel()}"
+                    ).show()
+                    onUpdated?.invoke()
                 }
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .create()
