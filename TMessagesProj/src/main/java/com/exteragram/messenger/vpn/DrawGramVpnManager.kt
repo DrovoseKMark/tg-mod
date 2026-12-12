@@ -300,14 +300,15 @@ object DrawGramVpnManager {
                     val obj = arr.optJSONObject(i) ?: continue
                     VlessNode.fromJson(obj)?.let { list.add(it) }
                 }
-                if (list.isNotEmpty()) return list
+                val valid = list.filter { isValidVpnNode(it) }
+                if (valid.isNotEmpty()) return valid
             } catch (e: Throwable) {
                 FileLog.e("DrawGramVpnManager getCachedNodes failed", e)
             }
         }
         val raw = TgConfig.vpnSubUrl
         if (raw.contains("vless://", ignoreCase = true)) {
-            val parsed = parseNodesFromText(raw)
+            val parsed = parseNodesFromText(raw).filter { isValidVpnNode(it) }
             if (parsed.isNotEmpty()) {
                 saveNodes(parsed)
                 return parsed
@@ -760,10 +761,14 @@ object DrawGramVpnManager {
         TgConfig.vpnNodesJson = arr.toString()
     }
 
+    private fun isValidVpnNode(node: VlessNode): Boolean {
+        return node.server.isNotBlank() && node.server != "0.0.0.0" && node.port in 1..65535
+    }
+
     private fun fetchOrParseAllNodes(input: String): List<VlessNode> {
         val result = ArrayList<VlessNode>()
         val direct = parseNodesFromText(input)
-        result.addAll(direct)
+        result.addAll(direct.filter { isValidVpnNode(it) })
 
         val urls = input.split('\n', '\r', ' ')
             .map { it.trim() }
@@ -780,16 +785,21 @@ object DrawGramVpnManager {
                     "Karing/1.0.28",
                     "exitFy/4.0"
                 )
-                var fetchedForUrl = emptyList<VlessNode>()
+                val fetchedForUrl = ArrayList<VlessNode>()
                 var lastBodyPreview = ""
                 for (ua in candidatesUa) {
                     try {
                         val body = httpGetDirect(subUrl, ua)
                         lastBodyPreview = body.trim().take(80).replace("\n", " ")
                         val parsed = parseNodesFromText(body)
-                        if (parsed.isNotEmpty()) {
-                            fetchedForUrl = parsed
-                            break
+                        for (n in parsed) {
+                            if (!isValidVpnNode(n)) continue
+                            val alreadyPresent = fetchedForUrl.any {
+                                it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password
+                            }
+                            if (!alreadyPresent) {
+                                fetchedForUrl.add(n)
+                            }
                         }
                     } catch (_: Throwable) {
                     }
