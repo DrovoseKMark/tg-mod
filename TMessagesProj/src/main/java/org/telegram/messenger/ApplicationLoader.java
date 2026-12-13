@@ -11,7 +11,10 @@ package org.telegram.messenger;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Application;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -472,10 +475,29 @@ public class ApplicationLoader extends Application implements Provider {
             vpnEnabled = com.exteragram.messenger.preferences.TgConfig.getVpnEnabled();
         } catch (Throwable ignore) {
         }
-        if (enabled || com.radolyn.ayugram.AyuConfig.keepAliveService || vpnEnabled) {
+        boolean keepAlive = false;
+        try {
+            keepAlive = com.radolyn.ayugram.AyuConfig.keepAliveService;
+        } catch (Throwable ignore) {
+        }
+        boolean foreground = keepAlive || vpnEnabled;
+        if (vpnEnabled) {
+            // Keep the native MTProto client in background-connection mode
+            // even on a cold start, before the service is fully initialized.
+            try {
+                SharedPreferences notificationsPreferences = MessagesController.getGlobalNotificationsSettings();
+                if (!notificationsPreferences.getBoolean("pushConnection", false)) {
+                    notificationsPreferences.edit().putBoolean("pushConnection", true).apply();
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        scheduleBackgroundWatchdog(foreground);
+        if (enabled || foreground) {
             try {
                 Intent intent = new Intent(applicationContext, NotificationsService.class);
-                if ((com.radolyn.ayugram.AyuConfig.keepAliveService || vpnEnabled) && android.os.Build.VERSION.SDK_INT >= 26) {
+                intent.putExtra(NotificationsService.EXTRA_START_FOREGROUND, foreground);
+                if (foreground && android.os.Build.VERSION.SDK_INT >= 26) {
                     applicationContext.startForegroundService(intent);
                 } else {
                     applicationContext.startService(intent);
@@ -485,6 +507,29 @@ public class ApplicationLoader extends Application implements Provider {
             }
         } else {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
+        }
+    }
+
+    private static void scheduleBackgroundWatchdog(boolean enabled) {
+        try {
+            JobScheduler scheduler = (JobScheduler) applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (scheduler == null) {
+                return;
+            }
+            if (!enabled) {
+                scheduler.cancel(BackgroundWatchdogJobService.JOB_ID);
+                return;
+            }
+            JobInfo jobInfo = new JobInfo.Builder(
+                    BackgroundWatchdogJobService.JOB_ID,
+                    new ComponentName(applicationContext, BackgroundWatchdogJobService.class))
+                    .setPeriodic(15 * 60 * 1000L)
+                    .setPersisted(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build();
+            scheduler.schedule(jobInfo);
+        } catch (Throwable e) {
+            FileLog.e("ApplicationLoader schedule background watchdog failed", e);
         }
     }
 

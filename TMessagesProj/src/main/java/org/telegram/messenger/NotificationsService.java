@@ -9,8 +9,11 @@
 package org.telegram.messenger;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -27,25 +30,98 @@ import org.telegram.ui.LaunchActivity;
 
 public class NotificationsService extends Service {
 
+    public static final String EXTRA_START_FOREGROUND = "drawgram_start_foreground";
+
     private static final int KEEP_ALIVE_NOTIFICATION_ID = 10101;
+    private static final String KEEP_ALIVE_CHANNEL_ID = "drawgram_background_service";
+
+    private static volatile boolean running;
+
+    public static boolean isRunning() {
+        return running;
+    }
+
+    private static boolean isVpnEnabled() {
+        try {
+            return TgConfig.getVpnEnabled();
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    private static boolean isKeepAliveEnabled() {
+        try {
+            return AyuConfig.keepAliveService;
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
-        ApplicationLoader.postInitApplication();
+        running = true;
+        /*
+         * Do not call ApplicationLoader.postInitApplication() here.
+         * Android gives a service started with startForegroundService() only
+         * five seconds to call startForeground(). Telegram initialization
+         * (native libraries, accounts, network) can easily take longer on a
+         * cold start, which used to kill the service right after the app was
+         * swiped away from recents.
+         */
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        boolean vpnEnabled = false;
-        try {
-            vpnEnabled = TgConfig.getVpnEnabled();
-        } catch (Throwable ignore) {
+        boolean vpnEnabled = isVpnEnabled();
+        boolean keepAlive = isKeepAliveEnabled();
+        boolean foregroundWanted = vpnEnabled || keepAlive;
+
+        // A sticky restart delivers a null intent. In that case the service
+        // has to be restored as a foreground service whenever the user still
+        // wants it; an explicit startService() for the push-only mode carries
+        // EXTRA_START_FOREGROUND=false and must not show a notification.
+        boolean mustBeForeground = intent != null
+                ? intent.getBooleanExtra(EXTRA_START_FOREGROUND, foregroundWanted)
+                : foregroundWanted;
+
+        FileLog.d("NotificationsService: start vpn=" + vpnEnabled
+                + " keepAlive=" + keepAlive + " foreground=" + mustBeForeground);
+
+        if (vpnEnabled) {
+            // Store the preference before postInitApplication(): the native
+            // MTProto client reads it while it is being initialized.
+            ensurePushConnectionPreference();
         }
 
-        boolean foregroundWanted = AyuConfig.keepAliveService || vpnEnabled;
-        if (foregroundWanted) {
-            startKeepAliveForeground(vpnEnabled);
+        // Satisfy the five-second foreground-service deadline before doing
+        // any heavy initialization.
+        if (mustBeForeground) {
+            startKeepAliveForeground(vpnEnabled, true);
+        }
+
+        try {
+            ApplicationLoader.postInitApplication();
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService postInitApplication failed", e);
+        }
+
+        if (vpnEnabled) {
+            try {
+                enableBackgroundConnection();
+            } catch (Throwable e) {
+                FileLog.e("NotificationsService background connection failed", e);
+            }
+            try {
+                DrawGramVpnManager.startOnLaunchIfEnabled();
+            } catch (Throwable e) {
+                FileLog.e("NotificationsService VPN restart failed", e);
+            }
+        }
+
+        if (mustBeForeground) {
+            // Refresh the notification with the real VPN status.
+            startKeepAliveForeground(vpnEnabled, false);
         } else {
             try {
                 stopForeground(true);
@@ -53,51 +129,12 @@ public class NotificationsService extends Service {
             }
         }
 
-        if (vpnEnabled) {
-            try {
-                DrawGramVpnManager.startOnLaunchIfEnabled();
-            } catch (Throwable e) {
-                FileLog.e("NotificationsService VPN restart failed", e);
-            }
-        }
         return START_STICKY;
     }
 
-    private void startKeepAliveForeground(boolean vpnEnabled) {
+    private void startKeepAliveForeground(boolean vpnEnabled, boolean initial) {
         try {
-            NotificationsController.checkOtherNotificationsChannel();
-            Intent launchIntent = new Intent(this, LaunchActivity.class);
-            launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingFlags);
-
-            String title;
-            String text;
-            if (vpnEnabled) {
-                title = "DrawGram VPN";
-                String status = "Соединение активно";
-                try {
-                    status = DrawGramVpnManager.getStatusSummary();
-                } catch (Throwable ignore) {
-                }
-                text = status + " · работает в фоне";
-            } else {
-                title = LocaleController.getString(R.string.KeepAliveServiceTitle);
-                text = LocaleController.getString(R.string.KeepAliveServiceInfo);
-            }
-
-            Notification notification = new NotificationCompat.Builder(this, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
-                    .setSmallIcon(R.drawable.ayu_ghost)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setContentIntent(pendingIntent)
-                    .setOngoing(true)
-                    .setShowWhen(false)
-                    .setOnlyAlertOnce(true)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                    .build();
-
+            Notification notification = buildForegroundNotification(this, vpnEnabled, initial);
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(KEEP_ALIVE_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -106,8 +143,129 @@ public class NotificationsService extends Service {
                 startForeground(KEEP_ALIVE_NOTIFICATION_ID, notification);
             }
         } catch (Throwable e) {
-            FileLog.e(e);
+            FileLog.e("NotificationsService startForeground failed", e);
         }
+    }
+
+    public static Notification buildForegroundNotification(Context context, boolean vpnEnabled, boolean initial) {
+        ensureForegroundChannel(context);
+
+        Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launchIntent == null) {
+            launchIntent = new Intent(context, LaunchActivity.class);
+        }
+        launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                context,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String title;
+        String text;
+        if (vpnEnabled) {
+            title = "DrawGram VPN";
+            String status = null;
+            if (!initial) {
+                try {
+                    status = DrawGramVpnManager.getStatusSummary();
+                } catch (Throwable ignore) {
+                }
+            }
+            text = status != null && status.length() > 0
+                    ? status
+                    : context.getString(R.string.KeepAliveServiceInfo);
+        } else {
+            title = context.getString(R.string.KeepAliveServiceTitle);
+            text = context.getString(R.string.KeepAliveServiceInfo);
+        }
+
+        return new NotificationCompat.Builder(context, KEEP_ALIVE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ayu_ghost)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .build();
+    }
+
+    private static void ensureForegroundChannel(Context context) {
+        if (Build.VERSION.SDK_INT < 26) {
+            return;
+        }
+        try {
+            NotificationManager notificationManager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager == null) {
+                return;
+            }
+            NotificationChannel channel = new NotificationChannel(
+                    KEEP_ALIVE_CHANNEL_ID,
+                    context.getString(R.string.KeepAliveServiceTitle),
+                    NotificationManager.IMPORTANCE_LOW);
+            channel.setShowBadge(false);
+            notificationManager.createNotificationChannel(channel);
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService channel creation failed", e);
+        }
+    }
+
+    private void ensurePushConnectionPreference() {
+        try {
+            SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
+            if (!preferences.getBoolean("pushConnection", false)) {
+                preferences.edit().putBoolean("pushConnection", true).apply();
+            }
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService push connection preference failed", e);
+        }
+    }
+
+    private void enableBackgroundConnection() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            try {
+                if (UserConfig.getInstance(a).isClientActivated()) {
+                    ConnectionsManager.getInstance(a).setPushConnectionEnabled(true);
+                }
+            } catch (Throwable e) {
+                FileLog.e("NotificationsService push connection failed for account " + a, e);
+            }
+        }
+    }
+
+    private void sendRestartBroadcast() {
+        try {
+            Intent intent = new Intent("org.telegram.start");
+            intent.setPackage(getPackageName());
+            sendBroadcast(intent);
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService restart broadcast failed", e);
+        }
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        if (!isVpnEnabled() && !isKeepAliveEnabled()) {
+            return;
+        }
+        FileLog.d("NotificationsService: task removed, requesting restart");
+        try {
+            Intent restartIntent = new Intent(getApplicationContext(), NotificationsService.class);
+            restartIntent.putExtra(EXTRA_START_FOREGROUND, true);
+            if (Build.VERSION.SDK_INT >= 26) {
+                getApplicationContext().startForegroundService(restartIntent);
+            } else {
+                getApplicationContext().startService(restartIntent);
+            }
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService onTaskRemoved failed", e);
+        }
+        sendRestartBroadcast();
     }
 
     @Override
@@ -115,13 +273,19 @@ public class NotificationsService extends Service {
         return null;
     }
 
+    @Override
     public void onDestroy() {
+        running = false;
         super.onDestroy();
-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        if (preferences.getBoolean("pushService", true)) {
-            Intent intent = new Intent("org.telegram.start");
-            intent.setPackage(getPackageName());
-            sendBroadcast(intent);
+        boolean vpnEnabled = isVpnEnabled();
+        boolean keepAlive = isKeepAliveEnabled();
+        boolean pushService = true;
+        try {
+            pushService = MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", true);
+        } catch (Throwable ignore) {
+        }
+        if (vpnEnabled || keepAlive || pushService) {
+            sendRestartBroadcast();
         }
     }
 }
