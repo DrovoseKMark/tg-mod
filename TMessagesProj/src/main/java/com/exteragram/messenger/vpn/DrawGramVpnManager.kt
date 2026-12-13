@@ -199,6 +199,9 @@ object DrawGramVpnManager {
     @Volatile
     private var monitorFuture: ScheduledFuture<*>? = null
 
+    @Volatile
+    private var watchdogFuture: ScheduledFuture<*>? = null
+
     @JvmStatic
     fun isRunning(): Boolean = running && socksPort > 0
 
@@ -230,6 +233,7 @@ object DrawGramVpnManager {
     @JvmStatic
     fun startOnLaunchIfEnabled() {
         if (!TgConfig.vpnEnabled) return
+        if (running || connecting) return
         if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) return
         startOrRestartAsync(forceRefreshSub = false, onComplete = null)
     }
@@ -244,6 +248,8 @@ object DrawGramVpnManager {
         }
         connecting = true
         lastError = ""
+        scheduleWatchdogLoop()
+        AndroidUtilities.runOnUIThread { ApplicationLoader.startPushService() }
         executor.execute {
             val ok = startOrRestartInternal(forceRefreshSub)
             connecting = false
@@ -252,6 +258,7 @@ object DrawGramVpnManager {
                 AndroidUtilities.runOnUIThread { onComplete(ok, msg) }
             }
             AndroidUtilities.runOnUIThread {
+                ApplicationLoader.startPushService()
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged)
             }
         }
@@ -1162,6 +1169,15 @@ object DrawGramVpnManager {
         if (clearTelegramProxy) {
             clearTelegramProxyIfVpnOwned()
         }
+        if (!TgConfig.vpnEnabled) {
+            watchdogFuture?.cancel(false)
+            watchdogFuture = null
+            try {
+                ApplicationLoader.startPushService()
+            } catch (e: Throwable) {
+                FileLog.e("DrawGramVpnManager stopPushService", e)
+            }
+        }
     }
 
     private fun scheduleMonitorLoop() {
@@ -1178,6 +1194,28 @@ object DrawGramVpnManager {
                 startOrRestartInternal(forceRefreshSub = false)
             }
         }, 45, 45, TimeUnit.SECONDS)
+    }
+
+    @Synchronized
+    private fun scheduleWatchdogLoop() {
+        val existing = watchdogFuture
+        if (existing != null && !existing.isCancelled) return
+        watchdogFuture = executor.scheduleWithFixedDelay({
+            if (!TgConfig.vpnEnabled) {
+                watchdogFuture?.cancel(false)
+                watchdogFuture = null
+                return@scheduleWithFixedDelay
+            }
+            if (!running && !connecting) {
+                FileLog.w("DrawGramVpnManager: VPN enabled but tunnel is down, retrying")
+                connecting = true
+                val ok = startOrRestartInternal(forceRefreshSub = false)
+                connecting = false
+                if (ok) {
+                    AndroidUtilities.runOnUIThread { ApplicationLoader.startPushService() }
+                }
+            }
+        }, 45, 90, TimeUnit.SECONDS)
     }
 
     private fun buildSingBoxConfigJson(node: VlessNode, listenPort: Int): String {

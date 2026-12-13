@@ -467,10 +467,15 @@ public class ApplicationLoader extends Application implements Provider {
         } else {
             enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
         }
-        if (enabled || com.radolyn.ayugram.AyuConfig.keepAliveService) {
+        boolean vpnEnabled = false;
+        try {
+            vpnEnabled = com.exteragram.messenger.preferences.TgConfig.getVpnEnabled();
+        } catch (Throwable ignore) {
+        }
+        if (enabled || com.radolyn.ayugram.AyuConfig.keepAliveService || vpnEnabled) {
             try {
                 Intent intent = new Intent(applicationContext, NotificationsService.class);
-                if (com.radolyn.ayugram.AyuConfig.keepAliveService && android.os.Build.VERSION.SDK_INT >= 26) {
+                if ((com.radolyn.ayugram.AyuConfig.keepAliveService || vpnEnabled) && android.os.Build.VERSION.SDK_INT >= 26) {
                     applicationContext.startForegroundService(intent);
                 } else {
                     applicationContext.startService(intent);

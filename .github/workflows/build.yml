@@ -99,6 +99,17 @@ jobs:
             "$KEY_ALIAS" \
             "$KEY_PASS" > API_KEYS
 
+      - name: Compute OTA release tag
+        if: github.ref == 'refs/heads/main'
+        run: |
+          APP_VERSION=$(grep -E '^APP_VERSION_NAME=' gradle.properties | head -n1 | cut -d= -f2 | tr -d '\r')
+          TAG="v${APP_VERSION}-$(date -u +%Y%m%d%H%M)-${GITHUB_RUN_NUMBER}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          # The APK must know its own release tag, otherwise OTA offers the same build again.
+          sed -i -E "s|private static final String BUILT_RELEASE_TAG = \"[^\"]*\";|private static final String BUILT_RELEASE_TAG = \"${TAG}\";|" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
+          grep -n "BUILT_RELEASE_TAG" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
+
       - name: Build Lite Release APK
         env:
           BUILD_PYTHON: python3.11
@@ -124,10 +135,12 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v13.2.2-${{ github.run_number }}
-          name: DrawGram v13.2.2 (#${{ github.run_number }})
+          tag_name: ${{ env.TAG }}
+          name: DrawGram v${{ env.APP_VERSION }} (${{ env.TAG }})
           body: |
             DrawGram build #${{ github.run_number }} (commit ${{ github.sha }})
+            - Background: persistent foreground service keeps the VPN/MTProto tunnel alive when the app is minimized or removed from recents.
           files: |
             TMessagesProj/build/outputs/apk/**/*.apk
           make_latest: true
+          fail_on_unmatched_files: true
