@@ -26,6 +26,7 @@ import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.vpn.DrawGramVpnManager;
 import com.radolyn.ayugram.AyuConfig;
 
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.LaunchActivity;
 
 public class NotificationsService extends Service {
