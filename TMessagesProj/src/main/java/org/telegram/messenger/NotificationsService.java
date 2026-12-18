@@ -18,7 +18,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.text.format.DateFormat;
 
 import androidx.core.app.NotificationCompat;
 
@@ -37,9 +40,126 @@ public class NotificationsService extends Service {
     private static final String KEEP_ALIVE_CHANNEL_ID = "drawgram_background_service";
 
     private static volatile boolean running;
+    private static volatile boolean foregroundStarted;
+    private static volatile boolean heartbeatScheduled;
+    private static volatile int lastConnectionState = -1;
+    private static volatile String lastEvent = "";
+
+    /*
+     * Diagnostics: the persistent notification is refreshed every 30 seconds
+     * with the current time, the MTProto connection state and the last
+     * background event (task swipe, FCM push, incoming call update). This
+     * makes it possible to see on the phone whether the service survived the
+     * swipe and whether call pushes reach the app.
+     */
+    private static final long HEARTBEAT_INTERVAL_MS = 30 * 1000L;
+    private static final Handler heartbeatHandler = new Handler(Looper.getMainLooper());
+
+    private static final Runnable heartbeatRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || !foregroundStarted) {
+                heartbeatScheduled = false;
+                return;
+            }
+            refreshForegroundNotification();
+            heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS);
+        }
+    };
 
     public static boolean isRunning() {
         return running;
+    }
+
+    public static void noteDiagnosticEvent(String label) {
+        if (label == null) {
+            return;
+        }
+        try {
+            String time = String.valueOf(DateFormat.format("HH:mm:ss", System.currentTimeMillis()));
+            lastEvent = label + " " + time;
+            if (running && foregroundStarted) {
+                heartbeatHandler.post(NotificationsService::refreshForegroundNotification);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static void scheduleHeartbeat() {
+        try {
+            if (!heartbeatScheduled) {
+                heartbeatScheduled = true;
+                heartbeatHandler.removeCallbacks(heartbeatRunnable);
+                heartbeatHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static void updateConnectionDiagnostics() {
+        try {
+            int state = -1;
+            int selected = UserConfig.selectedAccount;
+            if (selected >= 0 && selected < UserConfig.MAX_ACCOUNT_COUNT
+                    && UserConfig.getInstance(selected).isClientActivated()) {
+                state = ConnectionsManager.getInstance(selected).getConnectionState();
+            } else {
+                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (UserConfig.getInstance(a).isClientActivated()) {
+                        state = ConnectionsManager.getInstance(a).getConnectionState();
+                        break;
+                    }
+                }
+            }
+            lastConnectionState = state;
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static String connectionStateLabel(int state) {
+        switch (state) {
+            case ConnectionsManager.ConnectionStateConnected:
+            case ConnectionsManager.ConnectionStateUpdating:
+                return "ok";
+            case ConnectionsManager.ConnectionStateConnecting:
+                return "connecting";
+            case ConnectionsManager.ConnectionStateWaitingForNetwork:
+                return "no-net";
+            case ConnectionsManager.ConnectionStateConnectingToProxy:
+                return "proxy";
+            default:
+                return "?";
+        }
+    }
+
+    private static String buildDiagnosticText(boolean vpnEnabled) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(DateFormat.format("HH:mm:ss", System.currentTimeMillis()));
+        if (vpnEnabled) {
+            sb.append(" · net:").append(connectionStateLabel(lastConnectionState));
+        }
+        if (lastEvent.length() > 0) {
+            sb.append(" · ").append(lastEvent);
+        }
+        return sb.toString();
+    }
+
+    private static void refreshForegroundNotification() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null || !running || !foregroundStarted) {
+            return;
+        }
+        try {
+            updateConnectionDiagnostics();
+            Notification notification = buildForegroundNotification(context, isVpnEnabled(), false);
+            NotificationManager notificationManager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null) {
+                notificationManager.notify(KEEP_ALIVE_NOTIFICATION_ID, notification);
+            }
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService heartbeat update failed", e);
+        }
     }
 
     private static boolean isVpnEnabled() {
@@ -122,8 +242,13 @@ public class NotificationsService extends Service {
 
         if (mustBeForeground) {
             // Refresh the notification with the real VPN status.
+            updateConnectionDiagnostics();
             startKeepAliveForeground(vpnEnabled, false);
+            scheduleHeartbeat();
         } else {
+            foregroundStarted = false;
+            heartbeatScheduled = false;
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
             try {
                 stopForeground(true);
             } catch (Throwable ignore) {
@@ -143,6 +268,7 @@ public class NotificationsService extends Service {
             } else {
                 startForeground(KEEP_ALIVE_NOTIFICATION_ID, notification);
             }
+            foregroundStarted = true;
         } catch (Throwable e) {
             FileLog.e("NotificationsService startForeground failed", e);
         }
@@ -163,7 +289,7 @@ public class NotificationsService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         String title;
-        String text;
+        String content;
         if (vpnEnabled) {
             title = "DrawGram VPN";
             String status = null;
@@ -173,18 +299,24 @@ public class NotificationsService extends Service {
                 } catch (Throwable ignore) {
                 }
             }
-            text = status != null && status.length() > 0
+            content = status != null && status.length() > 0
                     ? status
                     : context.getString(R.string.KeepAliveServiceInfo);
         } else {
             title = context.getString(R.string.KeepAliveServiceTitle);
-            text = context.getString(R.string.KeepAliveServiceInfo);
+            content = context.getString(R.string.KeepAliveServiceInfo);
+        }
+        String fullText = content;
+        try {
+            fullText = content + " · " + buildDiagnosticText(vpnEnabled);
+        } catch (Throwable ignore) {
         }
 
         return new NotificationCompat.Builder(context, KEEP_ALIVE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ayu_ghost)
                 .setContentTitle(title)
-                .setContentText(text)
+                .setContentText(fullText)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(fullText))
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
                 .setShowWhen(false)
@@ -251,6 +383,7 @@ public class NotificationsService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
+        noteDiagnosticEvent("swipe");
         if (!isVpnEnabled() && !isKeepAliveEnabled()) {
             return;
         }
@@ -277,6 +410,12 @@ public class NotificationsService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        foregroundStarted = false;
+        heartbeatScheduled = false;
+        try {
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
+        } catch (Throwable ignore) {
+        }
         super.onDestroy();
         boolean vpnEnabled = isVpnEnabled();
         boolean keepAlive = isKeepAliveEnabled();

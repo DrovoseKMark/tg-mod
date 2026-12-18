@@ -97,6 +97,7 @@ public class PushListenerController {
 
     public static void processRemoteMessage(@PushType int pushType, String data, long time) {
         String tag = pushType == PUSH_TYPE_FIREBASE ? "FCM" : "HCM";
+        NotificationsService.noteDiagnosticEvent("push-wake");
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(tag + " PRE START PROCESSING");
         }
@@ -169,6 +170,7 @@ public class PushListenerController {
                     } else {
                         loc_key = "";
                     }
+                    NotificationsService.noteDiagnosticEvent("push " + loc_key);
 
 
 

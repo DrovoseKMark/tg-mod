@@ -20779,6 +20779,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_update.TL_updatePhoneCall) {
                         TL_update.TL_updatePhoneCall upd = (TL_update.TL_updatePhoneCall) baseUpdate;
                         TL_phone.PhoneCall call = upd.phone_call;
+                        try {
+                            NotificationsService.noteDiagnosticEvent(
+                                    call instanceof TL_phone.phoneCallRequested ? "CALL incoming" : "call update");
+                        } catch (Throwable ignore) {
+                        }
                         VoIPService svc = VoIPService.getSharedInstance();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("Received call in update: " + call);

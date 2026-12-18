@@ -33,6 +33,7 @@ import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationsService;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.XiaomiUtilities;
@@ -486,6 +487,10 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
                 FileLog.w("(VoIPPreNotification) receivedCall response = " + response);
             }
             if (error != null) {
+                try {
+                    NotificationsService.noteDiagnosticEvent("call ACK ERR");
+                } catch (Throwable ignore) {
+                }
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.e("error on receivedCall: " + error);
                 }
@@ -497,6 +502,10 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
                 }
                 dismiss(context, false);
             } else if (whenAcknowledged != null) {
+                try {
+                    NotificationsService.noteDiagnosticEvent("call ACK ok");
+                } catch (Throwable ignore) {
+                }
                 whenAcknowledged.run();
             }
         }), ConnectionsManager.RequestFlagFailOnServerErrors);
