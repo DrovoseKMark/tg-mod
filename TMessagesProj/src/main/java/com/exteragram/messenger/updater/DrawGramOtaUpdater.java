@@ -31,6 +31,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,7 +44,6 @@ import java.util.regex.Pattern;
 public final class DrawGramOtaUpdater {
     private static final Pattern SHA256_LINE_PATTERN = Pattern.compile("(?i)(?:HOTPATCH_SHA256|SHA256)\\s*[:=]\\s*([a-f0-9]{64})");
     private static final Pattern ENTRY_LINE_PATTERN = Pattern.compile("(?i)HOTPATCH_ENTRY\\s*[:=]\\s*([A-Za-z0-9_.$]+)");
-    private static final String KEY_OTA_LAST_TAG = "otaLastTag";
     private static final String BUILT_RELEASE_TAG = "v13.2.2-12";
 
     private static volatile boolean checkedOnStart = false;
@@ -123,6 +123,8 @@ public final class DrawGramOtaUpdater {
                 String hotpatchVersion = release.optString("hotpatch_version", "");
                 String hotpatchSha = release.optString("hotpatch_sha256", "");
                 String hotpatchEntry = release.optString("hotpatch_entry", "");
+                String apkSha256 = release.optString("apk_sha256", "");
+                long apkSize = release.optLong("apk_size", -1L);
 
                 JSONArray assets = release.optJSONArray("assets");
                 if (assets != null) {
@@ -144,6 +146,8 @@ public final class DrawGramOtaUpdater {
                             if (TextUtils.isEmpty(apkUrl) || lower.contains("arm64")) {
                                 apkUrl = downloadUrl;
                                 apkName = assetName;
+                                apkSha256 = parseSha256Digest(asset.optString("digest", ""));
+                                apkSize = asset.optLong("size", -1L);
                                 if (lower.contains("arm64") && !TextUtils.isEmpty(hotpatchUrl)) {
                                     break;
                                 }
@@ -199,7 +203,9 @@ public final class DrawGramOtaUpdater {
                 final String finalApkUrl = apkUrl;
                 final String finalApkName = apkName;
                 final String finalTag = tag;
-                AndroidUtilities.runOnUIThread(() -> showApkUpdateDialog(activity, fragment, name, finalTag, notes, finalApkUrl, finalApkName));
+                final String finalApkSha256 = apkSha256;
+                final long finalApkSize = apkSize;
+                AndroidUtilities.runOnUIThread(() -> showApkUpdateDialog(activity, fragment, name, finalTag, notes, finalApkUrl, finalApkName, finalApkSha256, finalApkSize));
             } catch (Throwable e) {
                 FileLog.e("DrawGramOtaUpdater check failed", e);
                 if (!silentIfUpToDate) {
@@ -220,10 +226,10 @@ public final class DrawGramOtaUpdater {
         if (tag.equals(BUILT_RELEASE_TAG)) {
             return true;
         }
-        String lastInstalledTag = TgConfig.INSTANCE.getString(KEY_OTA_LAST_TAG, "");
-        if (tag.equals(lastInstalledTag)) {
-            return true;
-        }
+        // Do not trust the previously downloaded tag: an earlier build used
+        // to remember it before the package installer actually succeeded, so
+        // a failed install hid every later OTA offer. Only the tag compiled
+        // into the running APK proves the update is installed.
         String buildVer = BuildVars.BUILD_VERSION_STRING;
         return !TextUtils.isEmpty(buildVer) && (tag.equals(buildVer) || tag.equals("v" + buildVer));
     }
@@ -297,14 +303,19 @@ public final class DrawGramOtaUpdater {
             String tag,
             String notes,
             String apkUrl,
-            String apkName
+            String apkName,
+            String apkSha256,
+            long apkSize
     ) {
         if (activity.isFinishing()) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(activity, fragment != null ? fragment.getResourceProvider() : null);
         builder.setTitle("Доступно OTA-обновление: " + (TextUtils.isEmpty(title) ? tag : title));
-        String message = TextUtils.isEmpty(notes) ? "Файл: " + apkName : notes + "\n\nФайл: " + apkName;
+        String sizeText = apkSize > 0
+                ? String.format(Locale.US, " (%.1f МБ)", apkSize / (1024.0 * 1024.0))
+                : "";
+        String message = TextUtils.isEmpty(notes) ? "Файл: " + apkName + sizeText : notes + "\n\nФайл: " + apkName + sizeText;
         builder.setMessage(message);
-        builder.setPositiveButton("Скачать и установить", (d, w) -> downloadAndInstallApk(activity, fragment, tag, apkUrl, apkName));
+        builder.setPositiveButton("Скачать и установить", (d, w) -> downloadAndInstallApk(activity, fragment, tag, apkUrl, apkName, apkSha256, apkSize));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showAlert(fragment, builder);
     }
@@ -314,75 +325,117 @@ public final class DrawGramOtaUpdater {
             BaseFragment fragment,
             String tag,
             String apkUrl,
-            String apkName
+            String apkName,
+            String expectedSha256,
+            long expectedSize
     ) {
         AlertDialog progressDialog = createProgressDialog(activity, fragment, "Подключение к серверу OTA...");
         progressDialog.show();
 
         Utilities.globalQueue.postRunnable(() -> {
-            HttpURLConnection conn = null;
-            try {
-                conn = openGetConnection(apkUrl, TgConfig.getOtaToken(), false);
-                int code = conn.getResponseCode();
-                if (code != 200) {
-                    throw new IllegalStateException("HTTP " + code);
-                }
-                long totalBytes = parseContentLength(conn);
-                File outDir = new File(activity.getCacheDir(), "ota_updates");
-                if (!outDir.exists()) {
-                    outDir.mkdirs();
-                } else {
-                    File[] oldFiles = outDir.listFiles();
-                    if (oldFiles != null) {
-                        for (File old : oldFiles) {
-                            if (old != null && old.isFile()) {
-                                old.delete();
-                            }
+            File outDir = new File(activity.getCacheDir(), "ota_updates");
+            if (!outDir.exists()) {
+                outDir.mkdirs();
+            } else {
+                File[] oldFiles = outDir.listFiles();
+                if (oldFiles != null) {
+                    for (File old : oldFiles) {
+                        if (old != null && old.isFile()) {
+                            old.delete();
                         }
                     }
-                }
-                File outFile = new File(outDir, apkName);
-                long downloaded = 0L;
-                long lastUiUpdate = 0L;
-                try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                     FileOutputStream out = new FileOutputStream(outFile)) {
-                    byte[] buf = new byte[32768];
-                    int read;
-                    while ((read = in.read(buf)) != -1) {
-                        out.write(buf, 0, read);
-                        downloaded += read;
-                        long now = System.currentTimeMillis();
-                        if (now - lastUiUpdate >= 200) {
-                            lastUiUpdate = now;
-                            final String progressMsg = formatProgress(apkName, downloaded, totalBytes);
-                            AndroidUtilities.runOnUIThread(() -> {
-                                try {
-                                    progressDialog.setMessage(progressMsg);
-                                } catch (Throwable ignored) {
-                                }
-                            });
-                        }
-                    }
-                    out.flush();
-                }
-                if (!TextUtils.isEmpty(tag)) {
-                    TgConfig.INSTANCE.putString(KEY_OTA_LAST_TAG, tag);
-                }
-                AndroidUtilities.runOnUIThread(() -> {
-                    dismissQuietly(progressDialog);
-                    installApkFile(activity, fragment, outFile);
-                });
-            } catch (Throwable e) {
-                FileLog.e("DrawGramOtaUpdater download failed", e);
-                AndroidUtilities.runOnUIThread(() -> {
-                    dismissQuietly(progressDialog);
-                    showToast(fragment, "Ошибка загрузки OTA: " + e.getMessage());
-                });
-            } finally {
-                if (conn != null) {
-                    conn.disconnect();
                 }
             }
+            File outFile = new File(outDir, apkName);
+            File partFile = new File(outDir, apkName + ".part");
+            String normalizedSha = normalizeSha256(expectedSha256);
+            Throwable lastError = null;
+
+            // Two attempts: a download through the embedded proxy or a flaky
+            // mobile network can be cut short; never hand an unverified file
+            // to the package installer (it showed "package is corrupted").
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                HttpURLConnection conn = null;
+                try {
+                    if (partFile.exists()) {
+                        partFile.delete();
+                    }
+                    conn = openGetConnection(apkUrl, TgConfig.getOtaToken(), false);
+                    int code = conn.getResponseCode();
+                    if (code != 200) {
+                        throw new IllegalStateException("HTTP " + code);
+                    }
+                    long totalBytes = parseContentLength(conn);
+                    if (totalBytes <= 0 && expectedSize > 0) {
+                        totalBytes = expectedSize;
+                    }
+                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                    long downloaded = 0L;
+                    long lastUiUpdate = 0L;
+                    try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                         FileOutputStream out = new FileOutputStream(partFile)) {
+                        byte[] buf = new byte[32768];
+                        int read;
+                        while ((read = in.read(buf)) != -1) {
+                            out.write(buf, 0, read);
+                            digest.update(buf, 0, read);
+                            downloaded += read;
+                            long now = System.currentTimeMillis();
+                            if (now - lastUiUpdate >= 200) {
+                                lastUiUpdate = now;
+                                final String progressMsg = formatProgress(apkName, downloaded, totalBytes);
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    try {
+                                        progressDialog.setMessage(progressMsg);
+                                    } catch (Throwable ignored) {
+                                    }
+                                });
+                            }
+                        }
+                        out.flush();
+                    }
+
+                    String actualSha = toHex(digest.digest());
+                    boolean sizeMismatch = downloaded <= 0L
+                            || (totalBytes > 0 && downloaded != totalBytes)
+                            || (expectedSize > 0 && downloaded != expectedSize);
+                    boolean shaMismatch = normalizedSha.length() > 0 && !normalizedSha.equals(actualSha);
+                    if (sizeMismatch || shaMismatch) {
+                        throw new IllegalStateException(sizeMismatch
+                                ? "файл скачан не полностью (" + downloaded + " из " + totalBytes + " байт)"
+                                : "контрольная сумма SHA-256 не совпала");
+                    }
+                    if (outFile.exists()) {
+                        outFile.delete();
+                    }
+                    if (!partFile.renameTo(outFile)) {
+                        throw new IllegalStateException("не удалось сохранить файл обновления");
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        dismissQuietly(progressDialog);
+                        installApkFile(activity, fragment, outFile);
+                    });
+                    return;
+                } catch (Throwable e) {
+                    lastError = e;
+                    FileLog.e("DrawGramOtaUpdater download attempt " + attempt + " failed", e);
+                    if (partFile.exists()) {
+                        partFile.delete();
+                    }
+                    if (outFile.exists()) {
+                        outFile.delete();
+                    }
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+            final Throwable error = lastError;
+            AndroidUtilities.runOnUIThread(() -> {
+                dismissQuietly(progressDialog);
+                showToast(fragment, "Ошибка загрузки OTA: " + (error != null ? error.getMessage() : "неизвестная ошибка"));
+            });
         });
     }
 
@@ -438,6 +491,7 @@ public final class DrawGramOtaUpdater {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setRequestProperty("User-Agent", "DrawGram-OTA");
+            conn.setRequestProperty("Accept-Encoding", "identity");
             if (isGitHubApi) {
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
             }
@@ -513,6 +567,47 @@ public final class DrawGramOtaUpdater {
 
     private static String nonEmpty(String primary, String fallback) {
         return !TextUtils.isEmpty(primary) ? primary : (fallback != null ? fallback : "");
+    }
+
+    private static String parseSha256Digest(String digest) {
+        if (TextUtils.isEmpty(digest)) {
+            return "";
+        }
+        String value = digest.trim();
+        if (value.regionMatches(true, 0, "sha256:", 0, 7)) {
+            value = value.substring(7);
+        }
+        return normalizeSha256(value);
+    }
+
+    private static String normalizeSha256(String value) {
+        if (TextUtils.isEmpty(value)) {
+            return "";
+        }
+        String trimmed = value.trim().toLowerCase(Locale.US);
+        if (trimmed.regionMatches(true, 0, "sha256:", 0, 7)) {
+            trimmed = trimmed.substring(7);
+        }
+        if (trimmed.length() != 64) {
+            return "";
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!hex) {
+                return "";
+            }
+        }
+        return trimmed;
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+            sb.append(Character.forDigit(b & 0xF, 16));
+        }
+        return sb.toString();
     }
 
     private static byte[] readStreamAsBytes(InputStream is) throws Exception {
