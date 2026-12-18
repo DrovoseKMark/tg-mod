@@ -44,7 +44,7 @@ object DrawGramVpnDialogs {
         )
         fragment.showDialog(
             AlertDialog.Builder(context, fragment.resourceProvider)
-                .setTitle("Встроенный VPN (VLESS / Hysteria2)")
+                .setTitle("Встроенный VPN (только для DrawGram)")
                 .setItems(items) { _, which ->
                     when (which) {
                         0 -> {

@@ -1490,7 +1490,7 @@
   <string name="DrawSpoofDeviceHeader">Устройство и OTA-обновления</string>
   <string name="DrawVpnHeader">Встроенный VLESS VPN (sing-box)</string>
   <string name="DrawVpnEnable">Встроенный VLESS VPN</string>
-  <string name="DrawVpnEnableInfo">Пускает Telegram, звонки, вход и OTA через локальный sing-box туннель.</string>
+  <string name="DrawVpnEnableInfo">Пускает только трафик DrawGram (Telegram, звонки, вход, OTA) через локальный туннель sing-box. Не занимает системный VPN.</string>
   <string name="DrawVpnSubUrl">Ссылка подписки или VLESS-ключи</string>
   <string name="DrawVpnSubUrlHint">Вставьте https://... подписку или строки vless://...</string>
   <string name="DrawVpnServer">Сервер VPN</string>

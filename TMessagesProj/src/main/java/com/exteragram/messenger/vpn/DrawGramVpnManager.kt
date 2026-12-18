@@ -969,7 +969,7 @@ object DrawGramVpnManager {
         }
 
         val candidates = buildOrderedCandidates(nodes)
-        val desiredPort = if (socksPort > 0 && isPortReusable(socksPort)) socksPort else allocateLocalPort()
+        var desiredPort = if (socksPort > 0 && isPortReusable(socksPort)) socksPort else allocateLocalPort()
         if (desiredPort <= 0) {
             lastError = "Не найден свободный локальный порт"
             return false
@@ -1007,6 +1007,12 @@ object DrawGramVpnManager {
             } catch (e: Throwable) {
                 FileLog.e("DrawGramVpnManager startOrReloadService failed for ${node.name}", e)
                 lastError = e.message ?: "Ошибка ядра sing-box"
+                if (!isPortReusable(desiredPort)) {
+                    // The port was stolen between allocation and bind; pick a
+                    // fresh one and retry the next candidate.
+                    desiredPort = allocateLocalPort()
+                    FileLog.d("DrawGramVpnManager local port busy, retrying on $desiredPort")
+                }
             }
         }
 
@@ -1442,15 +1448,21 @@ object DrawGramVpnManager {
     }
 
     private fun allocateLocalPort(): Int {
-        try {
-            val p = Libbox.availablePort(10808)
-            if (p in 1025..65535) return p
-        } catch (_: Throwable) {
+        // Do not take the common 10808/10809 proxy ports. Other VPN/proxy
+        // apps (v2rayNG, NekoBox, Hiddify, ...) bind them by default and
+        // failed to start while the embedded VPN was running. A non-standard
+        // loopback port keeps the tunnel private to DrawGram.
+        for (base in intArrayOf(42345, 43127, 44119)) {
+            try {
+                val p = Libbox.availablePort(base)
+                if (p in 1025..65535 && p != 10808 && p != 10809) return p
+            } catch (_: Throwable) {
+            }
         }
         return try {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         } catch (_: Throwable) {
-            10808
+            42345
         }
     }
 

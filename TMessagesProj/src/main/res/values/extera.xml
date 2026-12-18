@@ -1533,7 +1533,7 @@
   <string name="DrawSpoofDeviceHeader">Device &amp; Updates</string>
   <string name="DrawVpnHeader">Embedded VLESS VPN (sing-box)</string>
   <string name="DrawVpnEnable">Enable embedded VLESS VPN</string>
-  <string name="DrawVpnEnableInfo">Routes Telegram, calls, login and OTA through local sing-box tunnel.</string>
+  <string name="DrawVpnEnableInfo">Routes only DrawGram traffic (Telegram, calls, login, OTA) through a local sing-box tunnel. Does not occupy the system VPN slot.</string>
   <string name="DrawVpnSubUrl">Subscription URL or VLESS keys</string>
   <string name="DrawVpnSubUrlHint">https://... subscription URL or vless://... lines</string>
   <string name="DrawVpnServer">Active server</string>
