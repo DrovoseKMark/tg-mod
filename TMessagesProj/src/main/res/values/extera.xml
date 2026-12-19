@@ -1417,7 +1417,7 @@
   <string name="TgUnlimitedForwardInfo">Remove the 100-message selection limit when forwarding chats.</string>
   <string name="TgSkipCallConfirmation">No call confirmation</string>
   <string name="TgSkipCallConfirmationInfo">Start voice and video calls directly from chats without a confirmation prompt.</string>
-  <string name="TgMediaHeader">Video &amp; Round Video (Phantom X2)</string>
+  <string name="TgMediaHeader">Video &amp; Round Video</string>
   <string name="TgMaxRoundVideoQuality">Ultra round video quality</string>
   <string name="TgMaxRoundVideoQualityInfo">Record round videos at 640x640, 2400 kbps VBR High Profile, and 128 kbps audio.</string>
   <string name="TgUnlimitedRoundVideoDuration">Unlimited round video duration</string>

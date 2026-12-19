@@ -20804,6 +20804,10 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (!NotificationManagerCompat.from(ApplicationLoader.applicationContext).areNotificationsEnabled()) {
                                 notificationsDisabled = true;
                                 if (ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn) {
+                                    try {
+                                        NotificationsService.noteDiagnosticEvent("CALL dropped: notif off");
+                                    } catch (Throwable ignore) {
+                                    }
                                     if (BuildVars.LOGS_ENABLED) {
                                         FileLog.d("Ignoring incoming call because notifications are disabled in system");
                                     }

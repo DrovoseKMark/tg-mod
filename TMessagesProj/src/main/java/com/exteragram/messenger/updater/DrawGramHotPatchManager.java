@@ -47,6 +47,12 @@ public final class DrawGramHotPatchManager {
         if (!patchFile.exists() || patchFile.length() == 0) {
             return;
         }
+        String storedVersion = TgConfig.INSTANCE.getString(KEY_VERSION, "");
+        if (isOutdatedPatchVersion(storedVersion, DrawGramOtaUpdater.BUILT_RELEASE_TAG)) {
+            FileLog.d("DrawGramHotPatch clearing outdated patch " + storedVersion + " for build " + DrawGramOtaUpdater.BUILT_RELEASE_TAG);
+            clearHotPatch(appContext);
+            return;
+        }
         String expectedSha = TgConfig.INSTANCE.getString(KEY_SHA256, "");
         String entryClass = TgConfig.INSTANCE.getString(KEY_ENTRY, DEFAULT_ENTRY_CLASS);
         try {
@@ -168,6 +174,37 @@ public final class DrawGramHotPatchManager {
         activePatch = patch;
         patch.onLoad(appContext, DrawGramPatchBridge.getInstance());
         return true;
+    }
+
+    private static boolean isOutdatedPatchVersion(String patchVersion, String builtReleaseTag) {
+        if (TextUtils.isEmpty(patchVersion) || TextUtils.isEmpty(builtReleaseTag)) {
+            return false;
+        }
+        String pv = patchVersion.trim();
+        String bv = builtReleaseTag.trim();
+        if (pv.equalsIgnoreCase(bv)) {
+            return true;
+        }
+        if (pv.startsWith("v") || pv.startsWith("V")) pv = pv.substring(1);
+        if (bv.startsWith("v") || bv.startsWith("V")) bv = bv.substring(1);
+        String[] pParts = pv.split("[.\\-]");
+        String[] bParts = bv.split("[.\\-]");
+        int len = Math.max(pParts.length, bParts.length);
+        for (int i = 0; i < len; i++) {
+            int pNum = i < pParts.length ? parseIntSafe(pParts[i]) : 0;
+            int bNum = i < bParts.length ? parseIntSafe(bParts[i]) : 0;
+            if (pNum < bNum) return true;
+            if (pNum > bNum) return false;
+        }
+        return true;
+    }
+
+    private static int parseIntSafe(String s) {
+        try {
+            return Integer.parseInt(s.replaceAll("[^0-9]", ""));
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private static File getPatchDir(Context context) {

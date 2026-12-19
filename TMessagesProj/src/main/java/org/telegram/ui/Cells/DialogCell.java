@@ -1313,7 +1313,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private static final float BADGE_TEXT_PADDING = 6.333f;
     private static final float BADGE_TEXT_MIN_WIDTH = 8f;
     private static final float BADGE_GAP = 25 - BADGE_TEXT_MIN_WIDTH;
-    private static final float BADGE_MARGIN = 15.666f;
+    private static final float BADGE_MARGIN = 18.0f;
 
 
     private static final float BADGE_DRAWABLE_SIZE = 16;
@@ -2438,9 +2438,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             timeLayout = new StaticLayout(timeString, tp, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             timeWidth += dp(getIsPinned() ? 24 : 0);
             if (!LocaleController.isRTL) {
-                timeLeft = getMeasuredWidth() - dp(15) - timeWidth;
+                timeLeft = getMeasuredWidth() - dp(18) - timeWidth;
             } else {
-                timeLeft = dp(15);
+                timeLeft = dp(18);
             }
         } else {
             timeWidth = 0;
@@ -2460,7 +2460,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (!LocaleController.isRTL) {
-            nameWidth = getMeasuredWidth() - nameLeft - dp(14 + 8) - timeWidth;
+            nameWidth = getMeasuredWidth() - nameLeft - dp(17 + 8) - timeWidth;
         } else {
             nameWidth = getMeasuredWidth() - nameLeft - dp(messagePaddingStart + 5 + 8) - timeWidth;
             nameLeft += timeWidth;

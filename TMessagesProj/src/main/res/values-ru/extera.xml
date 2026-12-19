@@ -1373,7 +1373,7 @@
   <string name="TgUnlimitedForwardInfo">Снимает ограничение на выбор и пересылку более 100 сообщений за раз.</string>
   <string name="TgSkipCallConfirmation">Звонки из чата без подтверждения</string>
   <string name="TgSkipCallConfirmationInfo">Мгновенно запускает аудио- и видеозвонок без всплывающего окна подтверждения.</string>
-  <string name="TgMediaHeader">Видео и кружки (Tecno Phantom X2)</string>
+  <string name="TgMediaHeader">Видео и кружки</string>
   <string name="TgMaxRoundVideoQuality">Максимальное качество кружков</string>
   <string name="TgMaxRoundVideoQualityInfo">Запись кружков в 640×640, битрейт 2400 кбит/с (VBR High Profile) и аудио 128 кбит/с.</string>
   <string name="TgUnlimitedRoundVideoDuration">Кружки без лимита времени</string>

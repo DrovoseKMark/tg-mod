@@ -154,6 +154,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
+    private ImageView floatingSearchButton;
+    private BlurredBackgroundDrawable floatingSearchBackground;
     private View fadeView;
     private ViewPositionWatcher viewPositionWatcher;
 
@@ -552,7 +554,37 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsViewWrapper = new FrameLayout(context);
         tabsViewWrapper.setOnClickListener(v -> {});
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, MainTabsUiHelper.getTabsViewHeightDp(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        final boolean material3Nav = MainTabsUiHelper.isMaterial3NavigationBar();
+        final int tabsHeightDp = MainTabsUiHelper.getTabsViewHeightDp();
+        final int searchRightMarginDp = 6;
+        final int tabsRightReserveDp = material3Nav ? 0 : (tabsHeightDp + searchRightMarginDp - 4);
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, tabsHeightDp, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, tabsRightReserveDp, 0));
+
+        floatingSearchButton = new ImageView(context);
+        floatingSearchButton.setScaleType(ImageView.ScaleType.CENTER);
+        floatingSearchButton.setImageResource(R.drawable.outline_header_search);
+        floatingSearchButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_tabUnselected), PorterDuff.Mode.SRC_IN));
+        floatingSearchButton.setContentDescription(getString(R.string.Search));
+        floatingSearchBackground = iBlur3FactoryGlass.create(floatingSearchButton, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
+        floatingSearchBackground.setRadius(MainTabsUiHelper.getBackgroundRadius());
+        floatingSearchBackground.setPadding(MainTabsUiHelper.getBackgroundInset());
+        floatingSearchButton.setBackground(floatingSearchBackground);
+        floatingSearchButton.setOnClickListener(v -> {
+            if (viewPager.isManualScrolling() || viewPager.isTouch()) {
+                return;
+            }
+            int chatsPos = indexToPosition(INDEX_CHATS);
+            if (viewPager.getCurrentPosition() != chatsPos) {
+                selectTab(chatsPos, true);
+                viewPager.scrollToPosition(chatsPos);
+            }
+            if (dialogsActivity != null) {
+                dialogsActivity.openSearchFromBottomButton();
+            }
+        });
+        floatingSearchButton.setVisibility(material3Nav ? View.GONE : View.VISIBLE);
+        tabsViewWrapper.addView(floatingSearchButton, LayoutHelper.createFrame(tabsHeightDp, tabsHeightDp, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, searchRightMarginDp, 0));
+
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
@@ -1390,6 +1422,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setEnabled(false);
             tabsView.setAlpha(0f);
             tabsView.setVisibility(View.GONE);
+            if (floatingSearchButton != null) {
+                floatingSearchButton.setClickable(false);
+                floatingSearchButton.setEnabled(false);
+                floatingSearchButton.setAlpha(0f);
+                floatingSearchButton.setVisibility(View.GONE);
+            }
             return;
         }
 
@@ -1407,6 +1445,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setEnabled(factor > 0.5f);
         tabsView.setAlpha(animatorTabsVisible.getAlphaValue());
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        if (floatingSearchButton != null) {
+            final boolean showFloatingSearch = !MainTabsUiHelper.isMaterial3NavigationBar() && factor > 0;
+            floatingSearchButton.setClickable(showFloatingSearch && factor > 0.5f);
+            floatingSearchButton.setEnabled(showFloatingSearch && factor > 0.5f);
+            floatingSearchButton.setAlpha(showFloatingSearch ? animatorTabsVisible.getAlphaValue() : 0f);
+            floatingSearchButton.setVisibility(showFloatingSearch ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void checkUi_contactsOrFeedTabVisible(boolean animated) {
@@ -1631,6 +1676,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         blur3_updateFadeColors();
         if (tabsViewBackground != null) {
             tabsViewBackground.updateColors();
+        }
+        if (floatingSearchBackground != null) {
+            floatingSearchBackground.updateColors();
+        }
+        if (floatingSearchButton != null) {
+            floatingSearchButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_tabUnselected), PorterDuff.Mode.SRC_IN));
+            floatingSearchButton.invalidate();
         }
         blur3_invalidateBlur();
         if (fadeView != null) {

@@ -83,6 +83,11 @@ public final class DrawGramPatchBridge {
         if (TextUtils.isEmpty(message)) {
             return;
         }
+        String lower = message.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("хот-патч") || lower.contains("hotpatch") || lower.contains("hot-patch")) {
+            org.telegram.messenger.FileLog.d("DrawGramPatchBridge suppressed bulletin: " + message);
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             try {
                 BulletinFactory.global().createSimpleBulletin(R.raw.info, message).show();

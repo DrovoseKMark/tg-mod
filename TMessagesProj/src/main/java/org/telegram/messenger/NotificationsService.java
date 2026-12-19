@@ -62,6 +62,7 @@ public class NotificationsService extends Service {
                 heartbeatScheduled = false;
                 return;
             }
+            enableBackgroundConnectionAllAccounts();
             refreshForegroundNotification();
             heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS);
         }
@@ -209,11 +210,10 @@ public class NotificationsService extends Service {
         FileLog.d("NotificationsService: start vpn=" + vpnEnabled
                 + " keepAlive=" + keepAlive + " foreground=" + mustBeForeground);
 
-        if (vpnEnabled) {
-            // Store the preference before postInitApplication(): the native
-            // MTProto client reads it while it is being initialized.
-            ensurePushConnectionPreference();
-        }
+        // Store the preference before postInitApplication(): the native
+        // MTProto client reads it while it is being initialized. Always keep
+        // push connection on so incoming calls arrive even without VPN.
+        ensurePushConnectionPreference();
 
         // Satisfy the five-second foreground-service deadline before doing
         // any heavy initialization.
@@ -227,12 +227,13 @@ public class NotificationsService extends Service {
             FileLog.e("NotificationsService postInitApplication failed", e);
         }
 
+        try {
+            enableBackgroundConnection();
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService background connection failed", e);
+        }
+
         if (vpnEnabled) {
-            try {
-                enableBackgroundConnection();
-            } catch (Throwable e) {
-                FileLog.e("NotificationsService background connection failed", e);
-            }
             try {
                 DrawGramVpnManager.startOnLaunchIfEnabled();
             } catch (Throwable e) {
@@ -359,6 +360,10 @@ public class NotificationsService extends Service {
     }
 
     private void enableBackgroundConnection() {
+        enableBackgroundConnectionAllAccounts();
+    }
+
+    private static void enableBackgroundConnectionAllAccounts() {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             try {
                 if (UserConfig.getInstance(a).isClientActivated()) {

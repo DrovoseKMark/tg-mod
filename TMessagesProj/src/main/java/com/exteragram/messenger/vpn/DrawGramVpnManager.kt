@@ -232,9 +232,15 @@ object DrawGramVpnManager {
 
     @JvmStatic
     fun startOnLaunchIfEnabled() {
-        if (!TgConfig.vpnEnabled) return
+        if (!TgConfig.vpnEnabled) {
+            executor.execute { clearTelegramProxyIfVpnOwned() }
+            return
+        }
         if (running || connecting) return
-        if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) return
+        if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) {
+            executor.execute { clearTelegramProxyIfVpnOwned() }
+            return
+        }
         startOrRestartAsync(forceRefreshSub = false, onComplete = null)
     }
 
@@ -992,10 +998,14 @@ object DrawGramVpnManager {
             try {
                 val server = ensureCommandServer()
                 server.startOrReloadService(configJson, OverrideOptions())
+                val localPing = measureTcpLatency("127.0.0.1", desiredPort, 500)
+                if (localPing <= 0) {
+                    throw IllegalStateException("Локальный SOCKS порт $desiredPort не отвечает")
+                }
                 socksPort = desiredPort
                 running = true
                 activeNodeName = node.name
-                lastLatencyMs = if (latency > 0) latency else measureTcpLatency("127.0.0.1", desiredPort, 500)
+                lastLatencyMs = if (latency > 0) latency else localPing
                 lastError = ""
                 TgConfig.vpnLastNodeName = node.name
                 if (TgConfig.vpnSelectedIndex >= 0 && TgConfig.vpnSelectedIndex != idx) {
@@ -1023,6 +1033,9 @@ object DrawGramVpnManager {
             Libbox.checkConfig(fallbackConfig)
             val server = ensureCommandServer()
             server.startOrReloadService(fallbackConfig, OverrideOptions())
+            if (measureTcpLatency("127.0.0.1", desiredPort, 500) <= 0) {
+                throw IllegalStateException("Локальный SOCKS порт $desiredPort не отвечает")
+            }
             socksPort = desiredPort
             running = true
             activeNodeName = fallbackNode.name
@@ -1035,6 +1048,7 @@ object DrawGramVpnManager {
         } catch (e: Throwable) {
             FileLog.e("DrawGramVpnManager fallback failed", e)
             lastError = e.message ?: "Серверы недоступны"
+            clearTelegramProxyIfVpnOwned()
             false
         }
     }
@@ -1433,7 +1447,11 @@ object DrawGramVpnManager {
             val prefs = MessagesController.getGlobalMainSettings()
             val owned = prefs.getBoolean(PREF_VPN_PROXY_TAG, false)
             val currentIp = prefs.getString("proxy_ip", "")
-            if (owned && "127.0.0.1" == currentIp) {
+            val currentPort = prefs.getInt("proxy_port", 0)
+            val isStaleLegacyLoopback = "127.0.0.1" == currentIp &&
+                (currentPort == 10808 || currentPort == 10809) &&
+                measureTcpLatency("127.0.0.1", currentPort, 300) <= 0
+            if ("127.0.0.1" == currentIp && (owned || isStaleLegacyLoopback)) {
                 prefs.edit()
                     .putBoolean("proxy_enabled", false)
                     .putBoolean(PREF_VPN_PROXY_TAG, false)
@@ -1448,21 +1466,17 @@ object DrawGramVpnManager {
     }
 
     private fun allocateLocalPort(): Int {
-        // Do not take the common 10808/10809 proxy ports. Other VPN/proxy
-        // apps (v2rayNG, NekoBox, Hiddify, ...) bind them by default and
-        // failed to start while the embedded VPN was running. A non-standard
-        // loopback port keeps the tunnel private to DrawGram.
-        for (base in intArrayOf(42345, 43127, 44119)) {
-            try {
-                val p = Libbox.availablePort(base)
-                if (p in 1025..65535 && p != 10808 && p != 10809) return p
-            } catch (_: Throwable) {
-            }
-        }
+        // Ask the OS for a free ephemeral loopback port so DrawGram never
+        // collides with fixed ports used by other VPN/proxy apps (INCY/ferrum,
+        // v2rayNG, NekoBox, Hiddify, etc.).
         return try {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         } catch (_: Throwable) {
-            42345
+            try {
+                Libbox.availablePort(45678)
+            } catch (_: Throwable) {
+                45678
+            }
         }
     }
 

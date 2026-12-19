@@ -607,6 +607,13 @@ public class SharedConfig {
             pauseMusicOnMedia = preferences.getBoolean("pauseMusicOnMedia", true);
             // compact mode is still in development: private beta only
             compactMode = preferences.getBoolean("compactMode", false);
+            if (!preferences.getBoolean("drawgram_compact_mode_reset_v1", false)) {
+                compactMode = false;
+                preferences.edit()
+                        .putBoolean("compactMode", false)
+                        .putBoolean("drawgram_compact_mode_reset_v1", true)
+                        .apply();
+            }
             forceDisableTabletMode = preferences.getBoolean("forceDisableTabletMode", false);
             streamAllVideo = preferences.getBoolean("streamAllVideo", BuildVars.DEBUG_VERSION);
             streamMkv = preferences.getBoolean("streamMkv", false);

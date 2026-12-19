@@ -3630,6 +3630,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
+            if (hasMainTabs) {
+                optionsItem.setVisibility(View.GONE);
+            }
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
             optionsItem.setOpensMenuOnClick(true);
             optionsItem.setOnClickListener(v -> {
@@ -4827,7 +4830,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    if (initialDialogsType == DIALOGS_TYPE_BOT_REQUEST_PEER) {
+                    if (initialDialogsType == DIALOGS_TYPE_BOT_REQUEST_PEER && !hasMainTabs) {
                         searchItem.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
                     }
                 }
@@ -7023,6 +7026,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else {
             filterTabsView.selectLastTab();
         }
+    }
+
+    public void openSearchFromBottomButton() {
+        if (fragmentSearchField == null || fragmentSearchFieldWatcher == null) {
+            return;
+        }
+        showSearch(true, false, true);
+        fragmentSearchFieldWatcher.toggleSearch(true);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (fragmentSearchField != null && fragmentSearchField.editText != null) {
+                fragmentSearchField.editText.requestFocus();
+                AndroidUtilities.showKeyboard(fragmentSearchField.editText);
+            }
+        }, 100);
     }
 
     public void switchToFilter(int filterId) {
@@ -14389,7 +14406,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor1 = 1f - animatorSearchVisible.getFloatValue();
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
-        final float drawerFactor = ExteraConfig.getNavigationDrawer() ? 0f : 1f;
+        final float drawerFactor = (ExteraConfig.getNavigationDrawer() || (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT)) ? 0f : 1f;
         final float factor = factor1 * factor2 * factor3 * drawerFactor;
         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
     }

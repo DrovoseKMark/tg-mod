@@ -237,16 +237,16 @@ public class SnowflakesEffect {
                     newParticle.alpha = 0.0f;
                     newParticle.currentTime = 0;
 
-                    newParticle.scale = Utilities.random.nextFloat() * 1.2f;
-                    newParticle.type = 0; // force 0 bruuuuuuuh Utilities.random.nextInt(2);
+                    newParticle.scale = 0.65f + Utilities.random.nextFloat() * 0.85f;
+                    newParticle.type = Utilities.random.nextFloat() < 0.7f ? 1 : 0;
                     newParticle.paintType = Utilities.random.nextInt(2);
 
                     if (viewType == 0) {
-                        newParticle.lifeTime = 2000 + Utilities.random.nextInt(100);
+                        newParticle.lifeTime = 2500 + Utilities.random.nextInt(1500);
                     } else {
-                        newParticle.lifeTime = 3000 + Utilities.random.nextInt(2000);
+                        newParticle.lifeTime = 3500 + Utilities.random.nextInt(2500);
                     }
-                    newParticle.velocity = 20.0f + Utilities.random.nextFloat() * 4.0f;
+                    newParticle.velocity = 14.0f + Utilities.random.nextFloat() * 10.0f;
                     particles.add(newParticle);
                 }
             }
@@ -264,19 +264,19 @@ public class SnowflakesEffect {
     }
 
 
-    private static final int TEXTURE_SIZE_DP = 10;
+    private static final int TEXTURE_SIZE_DP = 12;
     private static Bitmap createParticlesBitmap(boolean useFull) {
         final Paint particleThinPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        particleThinPaint.setStrokeWidth(dp(0.5f));
+        particleThinPaint.setStrokeWidth(dp(0.75f));
         particleThinPaint.setStrokeCap(Paint.Cap.ROUND);
         particleThinPaint.setStyle(Paint.Style.STROKE);
         particleThinPaint.setColor(0xFFFFFFFF);
 
         final Bitmap particleBitmap = Bitmap.createBitmap(useFull ? dp(TEXTURE_SIZE_DP * 2) : dp(TEXTURE_SIZE_DP), dp(TEXTURE_SIZE_DP), Bitmap.Config.ARGB_8888);
         final Canvas bitmapCanvas = new Canvas(particleBitmap);
-        final float px = dpf2(2.0f) * 2;
-        final float px1 = -dpf2(0.57f) * 2;
-        final float py1 = dpf2(1.55f) * 2;
+        final float px = dpf2(2.4f) * 2;
+        final float px1 = -dpf2(0.68f) * 2;
+        final float py1 = dpf2(1.86f) * 2;
         final float x = dp(TEXTURE_SIZE_DP / 2f);
         final float y = dp(TEXTURE_SIZE_DP / 2f);
         final float angleDiff = (float) (Math.PI / 180 * 60);
