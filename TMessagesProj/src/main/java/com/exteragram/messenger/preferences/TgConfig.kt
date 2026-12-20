@@ -234,6 +234,90 @@ object TgConfig {
             preferences.edit().putBoolean("hideTopMenuButton", value).apply()
         }
 
+    /**
+     * 0 = right of tabs
+     * 1 = left of tabs
+     * 2 = hidden
+     */
+    @JvmStatic
+    var bottomSearchPosition: Int
+        get() {
+            if (!preferences.getBoolean("showBottomSearchButton", true)) return 2
+            return preferences.getInt("bottomSearchPosition", 0).coerceIn(0, 2)
+        }
+        set(value) {
+            val v = value.coerceIn(0, 2)
+            preferences.edit()
+                .putInt("bottomSearchPosition", v)
+                .putBoolean("showBottomSearchButton", v != 2)
+                .apply()
+        }
+
+    @JvmStatic
+    var hideSettingsTab: Boolean
+        get() = preferences.getBoolean("hideSettingsTab", false)
+        set(value) {
+            preferences.edit().putBoolean("hideSettingsTab", value).apply()
+        }
+
+    @JvmStatic
+    var hideProfileTab: Boolean
+        get() = preferences.getBoolean("hideProfileTab", false)
+        set(value) {
+            preferences.edit().putBoolean("hideProfileTab", value).apply()
+        }
+
+    /**
+     * Comma-separated order of MainTabsActivity indices:
+     * 0=CHATS, 1=CONTACTS, 2=SETTINGS, 3=CALLS, 4=PROFILE, 5=FEED
+     */
+    @JvmStatic
+    var bottomTabsOrder: String
+        get() = preferences.getString("bottomTabsOrder", "0,5,1,2,3,4") ?: "0,5,1,2,3,4"
+        set(value) {
+            preferences.edit().putString("bottomTabsOrder", value).apply()
+        }
+
+    @JvmStatic
+    fun getBottomTabsOrderArray(): IntArray {
+        val defaults = intArrayOf(0, 5, 1, 2, 3, 4)
+        val result = ArrayList<Int>(6)
+        bottomTabsOrder.split(',').forEach { token ->
+            val id = token.trim().toIntOrNull()
+            if (id != null && id in 0..5 && !result.contains(id)) {
+                result.add(id)
+            }
+        }
+        for (d in defaults) {
+            if (!result.contains(d)) result.add(d)
+        }
+        return result.toIntArray()
+    }
+
+    @JvmStatic
+    fun setBottomTabsOrderList(order: List<Int>) {
+        val cleaned = ArrayList<Int>(6)
+        for (id in order) {
+            if (id in 0..5 && !cleaned.contains(id)) cleaned.add(id)
+        }
+        for (d in intArrayOf(0, 5, 1, 2, 3, 4)) {
+            if (!cleaned.contains(d)) cleaned.add(d)
+        }
+        bottomTabsOrder = cleaned.joinToString(",")
+    }
+
+    @JvmStatic
+    fun resetUiCustomization() {
+        preferences.edit()
+            .putString("bottomTabsOrder", "0,5,1,2,3,4")
+            .putBoolean("hideSettingsTab", false)
+            .putBoolean("hideProfileTab", false)
+            .putBoolean("hideTopMenuButton", true)
+            .putBoolean("showBottomSearchButton", true)
+            .putInt("bottomSearchPosition", 0)
+            .apply()
+    }
+
     @JvmStatic
     var showBottomSearchButton: Boolean
         get() = preferences.getBoolean("showBottomSearchButton", true)

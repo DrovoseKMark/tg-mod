@@ -505,17 +505,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             });
         }
 
-        int[] tabOrder = {
-                INDEX_CHATS,
-                INDEX_FEED,
-                INDEX_CONTACTS,
-                INDEX_SETTINGS,
-                INDEX_CALLS,
-                INDEX_PROFILE
-        };
+        int[] tabOrder = TgConfig.getBottomTabsOrderArray();
         for (int index : tabOrder) {
             tabsView.addView(tabs[index]);
-            tabsView.setViewVisible(tabs[index], true, false);
+            boolean initialVisible = true;
+            if (index == INDEX_SETTINGS && TgConfig.getHideSettingsTab()) {
+                initialVisible = false;
+            } else if (index == INDEX_PROFILE && TgConfig.getHideProfileTab()) {
+                initialVisible = false;
+            }
+            tabsView.setViewVisible(tabs[index], initialVisible, false);
         }
         checkUi_contactsOrFeedTabVisible(false);
         checkUi_callTabVisible(getUserConfig().showCallsTab, false);
@@ -601,9 +600,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 final int groupW = tabsW + searchW - overlap;
                 final int startX = padL + Math.max(0, (innerW - groupW) / 2);
 
-                tabsView.layout(startX, bottomY - tabsH, startX + tabsW, bottomY);
-                final int searchLeft = startX + tabsW - overlap;
-                floatingSearchButton.layout(searchLeft, bottomY - searchH, searchLeft + searchW, bottomY);
+                if (TgConfig.getBottomSearchPosition() == 1) {
+                    floatingSearchButton.layout(startX, bottomY - searchH, startX + searchW, bottomY);
+                    final int tabsLeft = startX + searchW - overlap;
+                    tabsView.layout(tabsLeft, bottomY - tabsH, tabsLeft + tabsW, bottomY);
+                } else {
+                    tabsView.layout(startX, bottomY - tabsH, startX + tabsW, bottomY);
+                    final int searchLeft = startX + tabsW - overlap;
+                    floatingSearchButton.layout(searchLeft, bottomY - searchH, searchLeft + searchW, bottomY);
+                }
             }
         };
         tabsViewWrapper.setClipChildren(false);
@@ -1517,7 +1522,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
         if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callTabsVisible, animated);
+            tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callTabsVisible && !TgConfig.getHideSettingsTab(), animated);
+            tabsView.setViewVisible(tabs[INDEX_PROFILE], !TgConfig.getHideProfileTab(), animated);
             tabsView.setViewVisible(tabs[INDEX_CALLS], callTabsVisible, animated);
         }
     }

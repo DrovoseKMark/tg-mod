@@ -1,7 +1,10 @@
 package com.exteragram.messenger.preferences
 
 import android.app.TimePickerDialog
+import android.app.Activity
+import android.content.Intent
 import android.view.View
+import com.exteragram.messenger.backup.AyuSettingsTransfer
 import android.widget.FrameLayout
 import com.exteragram.messenger.cameraStabilization
 import com.exteragram.messenger.extendedFramesPerSecond
@@ -41,6 +44,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         CAMERA_FLIP_MODE,
         HIDE_TOP_MENU,
         SHOW_BOTTOM_SEARCH,
+        OPEN_UI_EDITOR,
         SHADOW_UI,
 
         HEADER_MEDIA,
@@ -74,6 +78,8 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         OTA_AUTO_CHECK,
         OTA_REPO,
         OTA_TOKEN,
+        EXPORT_SETTINGS,
+        IMPORT_SETTINGS,
         SHADOW_INFO
     }
 
@@ -154,6 +160,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 "Нижняя кнопка поиска (лупа)",
                 TgConfig.showBottomSearchButton,
                 "Отдельная стеклянная кнопка поиска рядом с вкладками"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.OPEN_UI_EDITOR,
+                "Редактор интерфейса (порядок и скрытие)",
+                R.drawable.msg_list,
+                subtext = "Перемещение вкладок, перенос лупы, скрытие кнопок и боковое меню"
             )
         )
         items.add(UItem.asShadow(null))
@@ -358,6 +372,22 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             )
         )
         items.add(
+            uButton(
+                TgItem.EXPORT_SETTINGS,
+                "Экспорт настроек (AyuGram + DrawGram)",
+                R.drawable.msg_download,
+                subtext = "Сохранить файл .json для переноса без сессий и токенов"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.IMPORT_SETTINGS,
+                "Импорт настроек (.json / .extera)",
+                R.drawable.msg_list,
+                subtext = "Перенос настроек из файла экспорта AyuGram, exteraGram или DrawGram"
+            )
+        )
+        items.add(
             UItem.asShadow(
                 LocaleController.getString(R.string.TgPreferencesPlaceholderInfo) +
                     "\n\n" +
@@ -408,9 +438,11 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
             }
             TgItem.SHOW_BOTTOM_SEARCH -> toggleBooleanSettingAndRefresh(item) {
-                TgConfig.showBottomSearchButton = !TgConfig.showBottomSearchButton
+                val next = !TgConfig.showBottomSearchButton
+                TgConfig.bottomSearchPosition = if (next) 0 else 2
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
             }
+            TgItem.OPEN_UI_EDITOR -> presentFragment(DrawGramUiEditorActivity())
             TgItem.MAX_ROUND_QUALITY -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.maxRoundVideoQuality = !TgConfig.maxRoundVideoQuality
             }
@@ -526,7 +558,32 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 TgConfig.otaToken = value
                 listView?.adapter?.update(true)
             }
+            TgItem.EXPORT_SETTINGS -> {
+                val activity = parentActivity ?: return
+                val ok = AyuSettingsTransfer.exportAndShare(activity)
+                if (!ok) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, "Не удалось экспортировать настройки").show()
+                }
+            }
+            TgItem.IMPORT_SETTINGS -> {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, AyuSettingsTransfer.REQUEST_IMPORT_SETTINGS)
+            }
             else -> Unit
+        }
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResultFragment(requestCode, resultCode, data)
+        if (requestCode == AyuSettingsTransfer.REQUEST_IMPORT_SETTINGS && resultCode == Activity.RESULT_OK) {
+            val uri = data?.data ?: return
+            val activity = parentActivity ?: return
+            val msg = AyuSettingsTransfer.handleImportUri(activity, parentLayout, uri)
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show()
+            listView?.adapter?.update(true)
         }
     }
 
