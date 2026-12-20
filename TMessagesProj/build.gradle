@@ -121,6 +121,9 @@ android {
             cmake {
                 version = '4.0.0+'
                 arguments '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                if (project.hasProperty('drawgramArchProfile')) {
+                    arguments "-DDRAWGRAM_ARCH_PROFILE=${project.property('drawgramArchProfile')}"
+                }
             }
         }
     }
@@ -214,6 +217,9 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments "-DANDROID_STL=c++_static", "-DEXTERA_HOOK_EMBEDDED=OFF"
+                    if (project.hasProperty('drawgramArchProfile')) {
+                        arguments "-DDRAWGRAM_ARCH_PROFILE=${project.property('drawgramArchProfile')}"
+                    }
                 }
             }
         }
@@ -226,6 +232,9 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments "-DANDROID_STL=c++_shared", "-DEXTERA_HOOK_EMBEDDED=ON"
+                    if (project.hasProperty('drawgramArchProfile')) {
+                        arguments "-DDRAWGRAM_ARCH_PROFILE=${project.property('drawgramArchProfile')}"
+                    }
                 }
             }
         }

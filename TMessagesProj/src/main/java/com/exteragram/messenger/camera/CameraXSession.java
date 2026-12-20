@@ -526,7 +526,9 @@ public class CameraXSession {
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .setResolutionFilter((supportedSizes, ignoredRotationDegrees) ->
                         sortRoundPreviewSizes(supportedSizes, sensorAspect, sixtyFpsSizes))
-                .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
+                .setAllowedResolutionMode(ExteraConfig.getCameraFrameRatePriority()
+                        ? ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION
+                        : ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
                 .build();
 
         Preview.Builder previewBuilder = new Preview.Builder().setResolutionSelector(resolutionSelector);

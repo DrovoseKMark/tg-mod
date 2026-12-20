@@ -375,6 +375,7 @@ var postprocessingWithAi by BooleanPref(false)
 var cameraType by EnumPref(if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) CameraType.CAMERA_X else CameraType.CAMERA_1)
 var extendedFramesPerSecond by BooleanPref(true)
 var cameraStabilization by BooleanPref(true)
+var cameraFrameRatePriority by BooleanPref(true)
 var cameraMirrorMode by BooleanPref(true)
 var videoMessagesCamera by EnumPref(
     VideoMessagesCamera.FRONT
