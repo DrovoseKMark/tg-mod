@@ -62,6 +62,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         VPN_ROUTE_CALLS,
         VPN_FORCE_TCP_CALLS,
         VPN_ONLY_KEEP_ALIVE,
+        VPN_NOTIFICATION_MODE,
         QUIET_HOURS_ENABLE,
         QUIET_HOURS_START,
         QUIET_HOURS_END,
@@ -283,6 +284,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             )
         )
         items.add(
+            uButton(
+                TgItem.VPN_NOTIFICATION_MODE,
+                "Уведомление VPN в шторке",
+                R.drawable.msg_list,
+                getVpnNotificationModeLabel()
+            )
+        )
+        items.add(
             uCheck(
                 TgItem.QUIET_HOURS_ENABLE,
                 "Тихие часы (режим экономии)",
@@ -475,6 +484,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 TgConfig.vpnOnlyKeepAlive = !TgConfig.vpnOnlyKeepAlive
                 parentActivity?.let { NotificationsService.reconcileServiceState(it) }
             }
+            TgItem.VPN_NOTIFICATION_MODE -> showVpnNotificationModeDialog()
             TgItem.QUIET_HOURS_ENABLE -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.quietHoursEnabled = !TgConfig.quietHoursEnabled
                 parentActivity?.let { NotificationsService.reconcileServiceState(it) }
@@ -518,6 +528,37 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             }
             else -> Unit
         }
+    }
+
+    private fun getVpnNotificationModeLabel(): String = when (TgConfig.vpnNotificationMode) {
+        1 -> "Каждую минуту (живой статус)"
+        2 -> "Экономно (раз в 15 минут)"
+        else -> "Тихое (минимум, без обновлений)"
+    }
+
+    private fun showVpnNotificationModeDialog() {
+        val context = parentActivity ?: return
+        val options = arrayOf(
+            "Тихое (минимум, без обновлений)",
+            "Обновлять каждую минуту (время и пинг)",
+            "Экономно (раз в 15 минут)"
+        )
+        showDialog(
+            AlertDialog.Builder(context, resourceProvider)
+                .setTitle("Уведомление VPN в шторке")
+                .setItems(options) { _, which ->
+                    TgConfig.vpnNotificationMode = which
+                    NotificationsService.reconcileServiceState(context)
+                    listView?.adapter?.update(true)
+                    if (which == 0) {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                            R.raw.info,
+                            "Android 14 требует системный значок VPN-сервиса; чтобы скрыть его совсем, отключите канал в настройках уведомлений"
+                        ).show()
+                    }
+                }
+                .create()
+        )
     }
 
     private fun showQuietTimePicker(isStart: Boolean) {

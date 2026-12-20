@@ -185,6 +185,18 @@ object TgConfig {
             preferences.edit().putString("vpnLastNodeName", value).apply()
         }
 
+    /**
+     * 0 = silent/minimal notification (default, no timer)
+     * 1 = live notification updated every 60 seconds
+     * 2 = eco notification updated every 15 minutes
+     */
+    @JvmStatic
+    var vpnNotificationMode: Int
+        get() = preferences.getInt("vpnNotificationMode", 0).coerceIn(0, 2)
+        set(value) {
+            preferences.edit().putInt("vpnNotificationMode", value.coerceIn(0, 2)).apply()
+        }
+
     @JvmStatic
     var vpnOnlyKeepAlive: Boolean
         get() = preferences.getBoolean("vpnOnlyKeepAlive", false)

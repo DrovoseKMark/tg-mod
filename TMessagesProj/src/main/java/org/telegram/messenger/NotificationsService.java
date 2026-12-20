@@ -39,6 +39,7 @@ public class NotificationsService extends Service {
 
     private static final int KEEP_ALIVE_NOTIFICATION_ID = 10101;
     private static final String KEEP_ALIVE_CHANNEL_ID = "drawgram_background_service";
+    private static final String KEEP_ALIVE_SILENT_CHANNEL_ID = "drawgram_background_service_silent";
 
     private static volatile boolean running;
     private static volatile boolean foregroundStarted;
@@ -53,19 +54,39 @@ public class NotificationsService extends Service {
      * makes it possible to see on the phone whether the service survived the
      * swipe and whether call pushes reach the app.
      */
-    private static final long HEARTBEAT_INTERVAL_MS = 15 * 60 * 1000L;
+    private static final long HEARTBEAT_INTERVAL_FAST_MS = 60 * 1000L;
+    private static final long HEARTBEAT_INTERVAL_ECO_MS = 15 * 60 * 1000L;
     private static final Handler heartbeatHandler = new Handler(Looper.getMainLooper());
+
+    private static int getVpnNotificationMode() {
+        try {
+            return TgConfig.getVpnNotificationMode();
+        } catch (Throwable ignore) {
+            return 0;
+        }
+    }
+
+    private static long getCurrentHeartbeatIntervalMs() {
+        int mode = getVpnNotificationMode();
+        if (mode == 1) {
+            return HEARTBEAT_INTERVAL_FAST_MS;
+        } else if (mode == 2) {
+            return HEARTBEAT_INTERVAL_ECO_MS;
+        }
+        return 0L;
+    }
 
     private static final Runnable heartbeatRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!running || !foregroundStarted || !isVpnEnabled()) {
+            long interval = getCurrentHeartbeatIntervalMs();
+            if (!running || !foregroundStarted || !isVpnEnabled() || interval <= 0L) {
                 heartbeatScheduled = false;
                 return;
             }
             enableBackgroundConnectionAllAccounts();
             refreshForegroundNotification();
-            heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS);
+            heartbeatHandler.postDelayed(this, interval);
         }
     };
 
@@ -89,11 +110,14 @@ public class NotificationsService extends Service {
 
     private static void scheduleHeartbeat() {
         try {
-            if (!heartbeatScheduled) {
-                heartbeatScheduled = true;
-                heartbeatHandler.removeCallbacks(heartbeatRunnable);
-                heartbeatHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS);
+            long interval = getCurrentHeartbeatIntervalMs();
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
+            if (interval <= 0L) {
+                heartbeatScheduled = false;
+                return;
             }
+            heartbeatScheduled = true;
+            heartbeatHandler.postDelayed(heartbeatRunnable, interval);
         } catch (Throwable ignore) {
         }
     }
@@ -399,6 +423,22 @@ public class NotificationsService extends Service {
         } catch (Throwable ignore) {
         }
 
+        boolean silentMode = getVpnNotificationMode() == 0;
+        if (silentMode) {
+            return new NotificationCompat.Builder(context, KEEP_ALIVE_SILENT_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ayu_ghost)
+                    .setContentTitle(vpnEnabled ? "DrawGram VPN" : title)
+                    .setContentText(vpnEnabled ? "Активен" : content)
+                    .setContentIntent(pendingIntent)
+                    .setOngoing(true)
+                    .setSilent(true)
+                    .setShowWhen(false)
+                    .setOnlyAlertOnce(true)
+                    .setPriority(NotificationCompat.PRIORITY_MIN)
+                    .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                    .build();
+        }
         return new NotificationCompat.Builder(context, KEEP_ALIVE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ayu_ghost)
                 .setContentTitle(title)
@@ -429,6 +469,17 @@ public class NotificationsService extends Service {
                     NotificationManager.IMPORTANCE_LOW);
             channel.setShowBadge(false);
             notificationManager.createNotificationChannel(channel);
+
+            NotificationChannel silentChannel = new NotificationChannel(
+                    KEEP_ALIVE_SILENT_CHANNEL_ID,
+                    "DrawGram VPN (тихий)",
+                    NotificationManager.IMPORTANCE_MIN);
+            silentChannel.setShowBadge(false);
+            silentChannel.setSound(null, null);
+            silentChannel.enableVibration(false);
+            silentChannel.enableLights(false);
+            silentChannel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+            notificationManager.createNotificationChannel(silentChannel);
         } catch (Throwable e) {
             FileLog.e("NotificationsService channel creation failed", e);
         }
