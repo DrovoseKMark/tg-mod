@@ -11,6 +11,14 @@ on:
         options:
           - arm64
           - afat
+      app_type:
+        description: "Edition (lite or full with exteraGram Python Plugins SDK)"
+        required: false
+        default: "lite"
+        type: choice
+        options:
+          - lite
+          - full
       arch_profile:
         description: "CPU tuning profile (generic or armv9-d9000)"
         required: false
@@ -125,11 +133,20 @@ jobs:
         run: |
           chmod +x gradlew
           FLAVOR="${{ github.event.inputs.flavor || 'arm64' }}"
+          APP_TYPE="${{ github.event.inputs.app_type || 'lite' }}"
           ARCH_PROFILE="${{ github.event.inputs.arch_profile || 'generic' }}"
-          if [ "$FLAVOR" = "afat" ]; then
-            TASK=":TMessagesProj:assembleLiteAfatRelease"
+          if [ "$APP_TYPE" = "full" ]; then
+            if [ "$FLAVOR" = "afat" ]; then
+              TASK=":TMessagesProj:assembleFullAfatRelease"
+            else
+              TASK=":TMessagesProj:assembleFullArm64Release"
+            fi
           else
-            TASK=":TMessagesProj:assembleLiteArm64Release"
+            if [ "$FLAVOR" = "afat" ]; then
+              TASK=":TMessagesProj:assembleLiteAfatRelease"
+            else
+              TASK=":TMessagesProj:assembleLiteArm64Release"
+            fi
           fi
           GRADLE_ARGS=""
           if [ "$ARCH_PROFILE" = "armv9-d9000" ]; then
@@ -140,7 +157,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DrawGram-${{ github.event.inputs.flavor || 'arm64' }}-lite-release
+          name: DrawGram-${{ github.event.inputs.flavor || 'arm64' }}-${{ github.event.inputs.app_type || 'lite' }}-release
           path: TMessagesProj/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
@@ -155,6 +172,6 @@ jobs:
             - Background: persistent foreground service keeps the VPN/MTProto tunnel alive when the app is minimized or removed from recents.
           files: |
             TMessagesProj/build/outputs/apk/**/*.apk
-          make_latest: ${{ github.event.inputs.arch_profile != 'armv9-d9000' }}
-          prerelease: ${{ inputs.arch_profile == 'armv9-d9000' }}
+          make_latest: ${{ github.event.inputs.arch_profile != 'armv9-d9000' && github.event.inputs.app_type != 'full' }}
+          prerelease: ${{ inputs.arch_profile == 'armv9-d9000' || inputs.app_type == 'full' }}
           fail_on_unmatched_files: true

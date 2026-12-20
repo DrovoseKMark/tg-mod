@@ -186,6 +186,89 @@ object TgConfig {
         }
 
     @JvmStatic
+    var vpnOnlyKeepAlive: Boolean
+        get() = preferences.getBoolean("vpnOnlyKeepAlive", false)
+        set(value) {
+            preferences.edit().putBoolean("vpnOnlyKeepAlive", value).apply()
+        }
+
+    @JvmStatic
+    var quietHoursEnabled: Boolean
+        get() = preferences.getBoolean("quietHoursEnabled", false)
+        set(value) {
+            preferences.edit().putBoolean("quietHoursEnabled", value).apply()
+        }
+
+    /** Minutes since midnight [0..1439], default 22:00 */
+    @JvmStatic
+    var quietHoursStartMinutes: Int
+        get() = preferences.getInt("quietHoursStartMinutes", 22 * 60).coerceIn(0, 1439)
+        set(value) {
+            preferences.edit().putInt("quietHoursStartMinutes", value.coerceIn(0, 1439)).apply()
+        }
+
+    /** Minutes since midnight [0..1439], default 08:00 */
+    @JvmStatic
+    var quietHoursEndMinutes: Int
+        get() = preferences.getInt("quietHoursEndMinutes", 8 * 60).coerceIn(0, 1439)
+        set(value) {
+            preferences.edit().putInt("quietHoursEndMinutes", value.coerceIn(0, 1439)).apply()
+        }
+
+    @JvmStatic
+    var hideTopMenuButton: Boolean
+        get() = preferences.getBoolean("hideTopMenuButton", true)
+        set(value) {
+            preferences.edit().putBoolean("hideTopMenuButton", value).apply()
+        }
+
+    @JvmStatic
+    var showBottomSearchButton: Boolean
+        get() = preferences.getBoolean("showBottomSearchButton", true)
+        set(value) {
+            preferences.edit().putBoolean("showBottomSearchButton", value).apply()
+        }
+
+    @JvmStatic
+    fun formatMinutesHHmm(totalMinutes: Int): String {
+        val m = totalMinutes.coerceIn(0, 1439)
+        val h = m / 60
+        val min = m % 60
+        return String.format(java.util.Locale.US, "%02d:%02d", h, min)
+    }
+
+    @JvmStatic
+    fun isInQuietHoursNow(): Boolean {
+        if (!quietHoursEnabled) return false
+        val start = quietHoursStartMinutes
+        val end = quietHoursEndMinutes
+        if (start == end) return false
+        val cal = java.util.Calendar.getInstance()
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        return if (start < end) {
+            nowMin in start until end
+        } else {
+            nowMin >= start || nowMin < end
+        }
+    }
+
+    @JvmStatic
+    fun getNextQuietHoursBoundaryMs(): Long {
+        val start = quietHoursStartMinutes
+        val end = quietHoursEndMinutes
+        val targetMin = if (isInQuietHoursNow()) end else start
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, targetMin / 60)
+        cal.set(java.util.Calendar.MINUTE, targetMin % 60)
+        if (cal.timeInMillis <= System.currentTimeMillis() + 5_000L) {
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
+
+    @JvmStatic
     var vpnUserAgentIndex: Int
         get() = preferences.getInt("vpnUserAgentIndex", 0)
         set(value) {

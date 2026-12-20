@@ -1,5 +1,6 @@
 package com.exteragram.messenger.preferences
 
+import android.app.TimePickerDialog
 import android.view.View
 import android.widget.FrameLayout
 import com.exteragram.messenger.cameraStabilization
@@ -12,6 +13,7 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.NotificationCenter
+import org.telegram.messenger.NotificationsService
 import org.telegram.messenger.R
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.ui.ActionBar.AlertDialog
@@ -37,6 +39,8 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         CUSTOM_HEADER_TEXT,
         HIDE_ARCHIVE,
         CAMERA_FLIP_MODE,
+        HIDE_TOP_MENU,
+        SHOW_BOTTOM_SEARCH,
         SHADOW_UI,
 
         HEADER_MEDIA,
@@ -57,6 +61,10 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         VPN_REFRESH,
         VPN_ROUTE_CALLS,
         VPN_FORCE_TCP_CALLS,
+        VPN_ONLY_KEEP_ALIVE,
+        QUIET_HOURS_ENABLE,
+        QUIET_HOURS_START,
+        QUIET_HOURS_END,
         SHADOW_VPN,
 
         HEADER_DEVICE_OTA,
@@ -129,6 +137,22 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 LocaleController.getString(R.string.DrawCameraFlipMode),
                 R.drawable.msg_camera,
                 getCameraFlipModeLabel()
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.HIDE_TOP_MENU,
+                "Скрыть меню (⋮) в шапке чатов",
+                TgConfig.hideTopMenuButton,
+                "Убирает лишнюю иконку троеточия в правом верхнем углу"
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.SHOW_BOTTOM_SEARCH,
+                "Нижняя кнопка поиска (лупа)",
+                TgConfig.showBottomSearchButton,
+                "Отдельная стеклянная кнопка поиска рядом с вкладками"
             )
         )
         items.add(UItem.asShadow(null))
@@ -250,6 +274,38 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 TgConfig.vpnForceTcpCalls
             )
         )
+        items.add(
+            uCheck(
+                TgItem.VPN_ONLY_KEEP_ALIVE,
+                "В фоне держать только VPN",
+                TgConfig.vpnOnlyKeepAlive,
+                "Если VPN выключен, фоновый keep-alive сервис не удерживается"
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.QUIET_HOURS_ENABLE,
+                "Тихие часы (режим экономии)",
+                TgConfig.quietHoursEnabled,
+                "В заданное время автоматически отключает VPN и фоновый сервис"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.QUIET_HOURS_START,
+                "Начало тихих часов",
+                R.drawable.msg_edit,
+                TgConfig.formatMinutesHHmm(TgConfig.quietHoursStartMinutes)
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.QUIET_HOURS_END,
+                "Конец тихих часов",
+                R.drawable.msg_edit,
+                TgConfig.formatMinutesHHmm(TgConfig.quietHoursEndMinutes)
+            )
+        )
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.DrawSpoofDeviceHeader)))
@@ -338,6 +394,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload)
             }
             TgItem.CAMERA_FLIP_MODE -> showCameraFlipDialog()
+            TgItem.HIDE_TOP_MENU -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.hideTopMenuButton = !TgConfig.hideTopMenuButton
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+            }
+            TgItem.SHOW_BOTTOM_SEARCH -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.showBottomSearchButton = !TgConfig.showBottomSearchButton
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
+            }
             TgItem.MAX_ROUND_QUALITY -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.maxRoundVideoQuality = !TgConfig.maxRoundVideoQuality
             }
@@ -407,6 +471,16 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.VPN_FORCE_TCP_CALLS -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.vpnForceTcpCalls = !TgConfig.vpnForceTcpCalls
             }
+            TgItem.VPN_ONLY_KEEP_ALIVE -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.vpnOnlyKeepAlive = !TgConfig.vpnOnlyKeepAlive
+                parentActivity?.let { NotificationsService.reconcileServiceState(it) }
+            }
+            TgItem.QUIET_HOURS_ENABLE -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.quietHoursEnabled = !TgConfig.quietHoursEnabled
+                parentActivity?.let { NotificationsService.reconcileServiceState(it) }
+            }
+            TgItem.QUIET_HOURS_START -> showQuietTimePicker(isStart = true)
+            TgItem.QUIET_HOURS_END -> showQuietTimePicker(isStart = false)
             TgItem.SPOOF_DEVICE_MODEL -> showInputDialog(
                 title = LocaleController.getString(R.string.DrawSpoofDeviceModel),
                 subtitle = LocaleController.getString(R.string.DrawSpoofDeviceModelInfo),
@@ -444,6 +518,31 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             }
             else -> Unit
         }
+    }
+
+    private fun showQuietTimePicker(isStart: Boolean) {
+        val context = parentActivity ?: return
+        val current = if (isStart) TgConfig.quietHoursStartMinutes else TgConfig.quietHoursEndMinutes
+        val hour = current / 60
+        val minute = current % 60
+        showDialog(
+            TimePickerDialog(
+                context,
+                { _, selectedHour, selectedMinute ->
+                    val total = selectedHour * 60 + selectedMinute
+                    if (isStart) {
+                        TgConfig.quietHoursStartMinutes = total
+                    } else {
+                        TgConfig.quietHoursEndMinutes = total
+                    }
+                    NotificationsService.reconcileServiceState(context)
+                    listView?.adapter?.update(true)
+                },
+                hour,
+                minute,
+                true
+            )
+        )
     }
 
     private fun showCameraFlipDialog() {

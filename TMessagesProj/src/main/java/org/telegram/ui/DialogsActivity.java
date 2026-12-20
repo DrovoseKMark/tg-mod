@@ -98,6 +98,7 @@ import androidx.viewpager.widget.ViewPager;
 
 import com.exteragram.messenger.AvatarCornerType;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.export.ui.ExportPanelCell;
 import com.exteragram.messenger.export.ui.ExportUiHelper;
 import com.exteragram.messenger.config.BottomNavigationBar;
@@ -3630,7 +3631,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
             optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
-            if (hasMainTabs) {
+            if (hasMainTabs && TgConfig.getHideTopMenuButton()) {
                 optionsItem.setVisibility(View.GONE);
             }
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
@@ -14406,7 +14407,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor1 = 1f - animatorSearchVisible.getFloatValue();
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
-        final float drawerFactor = (ExteraConfig.getNavigationDrawer() || (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT)) ? 0f : 1f;
+        final float drawerFactor = (ExteraConfig.getNavigationDrawer() || (hasMainTabs && initialDialogsType == DIALOGS_TYPE_DEFAULT && TgConfig.getHideTopMenuButton())) ? 0f : 1f;
         final float factor = factor1 * factor2 * factor3 * drawerFactor;
         FragmentFloatingButton.setAnimatedVisibility(optionsItem, factor);
     }

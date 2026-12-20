@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -193,11 +194,91 @@ public class NotificationsService extends Service {
          */
     }
 
+    private static final int QUIET_HOURS_ALARM_REQUEST_CODE = 10102;
+
+    public static void reconcileServiceState(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            scheduleQuietHoursAlarm(context);
+            Intent intent = new Intent(context, NotificationsService.class);
+            boolean quiet = TgConfig.isInQuietHoursNow();
+            boolean vpnEnabled = isVpnEnabled();
+            boolean keepAlive = isKeepAliveEnabled();
+            boolean vpnOnly = TgConfig.getVpnOnlyKeepAlive();
+            boolean wantFg = !quiet && (vpnOnly ? vpnEnabled : (vpnEnabled || keepAlive));
+            intent.putExtra(EXTRA_START_FOREGROUND, wantFg);
+            if (wantFg && Build.VERSION.SDK_INT >= 26) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService reconcile failed", e);
+        }
+    }
+
+    private static void scheduleQuietHoursAlarm(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) {
+                return;
+            }
+            Intent alarmIntent = new Intent(context, NotificationsService.class);
+            boolean currentlyQuiet = TgConfig.isInQuietHoursNow();
+            boolean wakeFg = currentlyQuiet && (TgConfig.getVpnOnlyKeepAlive() ? isVpnEnabled() : (isVpnEnabled() || isKeepAliveEnabled()));
+            alarmIntent.putExtra(EXTRA_START_FOREGROUND, wakeFg);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = (wakeFg && Build.VERSION.SDK_INT >= 26)
+                    ? PendingIntent.getForegroundService(context, QUIET_HOURS_ALARM_REQUEST_CODE, alarmIntent, flags)
+                    : PendingIntent.getService(context, QUIET_HOURS_ALARM_REQUEST_CODE, alarmIntent, flags);
+            am.cancel(pi);
+            if (!TgConfig.getQuietHoursEnabled()) {
+                return;
+            }
+            long triggerAt = TgConfig.getNextQuietHoursBoundaryMs();
+            if (Build.VERSION.SDK_INT >= 23) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+            }
+        } catch (Throwable e) {
+            FileLog.e("NotificationsService quiet hours alarm failed", e);
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         boolean vpnEnabled = isVpnEnabled();
         boolean keepAlive = isKeepAliveEnabled();
-        boolean foregroundWanted = vpnEnabled || keepAlive;
+        boolean vpnOnly = TgConfig.getVpnOnlyKeepAlive();
+        boolean quietHours = TgConfig.isInQuietHoursNow();
+        boolean foregroundWanted = !quietHours && (vpnOnly ? vpnEnabled : (vpnEnabled || keepAlive));
+
+        scheduleQuietHoursAlarm(this);
+
+        if (quietHours) {
+            if (intent != null && intent.getBooleanExtra(EXTRA_START_FOREGROUND, false) && Build.VERSION.SDK_INT >= 26) {
+                startKeepAliveForeground(false, true);
+            }
+            foregroundStarted = false;
+            heartbeatScheduled = false;
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
+            try {
+                DrawGramVpnManager.stopAsync(null);
+            } catch (Throwable ignore) {
+            }
+            try {
+                stopForeground(true);
+            } catch (Throwable ignore) {
+            }
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
 
         // A sticky restart delivers a null intent. In that case the service
         // has to be restored as a foreground service whenever the user still
@@ -394,7 +475,7 @@ public class NotificationsService extends Service {
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
         noteDiagnosticEvent("swipe");
-        if (!isVpnEnabled() && !isKeepAliveEnabled()) {
+        if (TgConfig.isInQuietHoursNow() || (TgConfig.getVpnOnlyKeepAlive() && !isVpnEnabled()) || (!isVpnEnabled() && !isKeepAliveEnabled())) {
             return;
         }
         FileLog.d("NotificationsService: task removed, requesting restart");

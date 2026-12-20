@@ -33,6 +33,7 @@ import androidx.core.math.MathUtils;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.preferences.TgConfig;
 import com.exteragram.messenger.config.BottomNavigationBar;
 import com.exteragram.messenger.feed.FeedController;
 import com.exteragram.messenger.feed.ui.FeedActivity;
@@ -634,7 +635,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 dialogsActivity.openSearchFromBottomButton();
             }
         });
-        floatingSearchButton.setVisibility(material3Nav ? View.GONE : View.VISIBLE);
+        floatingSearchButton.setVisibility((material3Nav || !TgConfig.getShowBottomSearchButton()) ? View.GONE : View.VISIBLE);
         tabsViewWrapper.addView(floatingSearchButton, LayoutHelper.createFrame(tabsHeightDp, tabsHeightDp, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, searchRightMarginDp, 0));
 
         tabsViewWrapper.setClipToPadding(false);
@@ -1498,7 +1499,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setAlpha(animatorTabsVisible.getAlphaValue());
         tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
         if (floatingSearchButton != null) {
-            final boolean showFloatingSearch = !MainTabsUiHelper.isMaterial3NavigationBar() && factor > 0;
+            final boolean showFloatingSearch = !MainTabsUiHelper.isMaterial3NavigationBar() && TgConfig.getShowBottomSearchButton() && factor > 0;
             floatingSearchButton.setClickable(showFloatingSearch && factor > 0.5f);
             floatingSearchButton.setEnabled(showFloatingSearch && factor > 0.5f);
             floatingSearchButton.setAlpha(showFloatingSearch ? animatorTabsVisible.getAlphaValue() : 0f);
