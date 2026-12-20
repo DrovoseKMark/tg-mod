@@ -237,6 +237,10 @@ object DrawGramVpnManager {
             return
         }
         if (running || connecting) return
+        if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty() && TgConfig.vpnFreeChannel.isNotEmpty()) {
+            refreshSubscriptionAndPingAsync(TgConfig.vpnFreeChannel, true) { _, _, _ -> }
+            return
+        }
         if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) {
             executor.execute { clearTelegramProxyIfVpnOwned() }
             return

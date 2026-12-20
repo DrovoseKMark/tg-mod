@@ -255,13 +255,29 @@ public class ConnectionsManager extends BaseController {
             } else if (BuildVars.DEBUG_VERSION) {
                 appVersion += " beta";
             }
+            String spoofedApp = TgConfig.getSpoofAppVersion();
+            if (!TextUtils.isEmpty(spoofedApp)) {
+                appVersion = spoofedApp;
+            }
             systemVersion = "SDK " + Build.VERSION.SDK_INT;
+            String spoofedOs = TgConfig.getSpoofSystemVersion();
+            if (!TextUtils.isEmpty(spoofedOs)) {
+                systemVersion = spoofedOs;
+            }
         } catch (Exception e) {
             systemLangCode = "en";
             langCode = "";
             deviceModel = "Android unknown";
             appVersion = "App version unknown";
+            String spoofedApp = TgConfig.getSpoofAppVersion();
+            if (!TextUtils.isEmpty(spoofedApp)) {
+                appVersion = spoofedApp;
+            }
             systemVersion = "SDK " + Build.VERSION.SDK_INT;
+            String spoofedOs = TgConfig.getSpoofSystemVersion();
+            if (!TextUtils.isEmpty(spoofedOs)) {
+                systemVersion = spoofedOs;
+            }
         }
         if (systemLangCode.trim().length() == 0) {
             systemLangCode = "en";

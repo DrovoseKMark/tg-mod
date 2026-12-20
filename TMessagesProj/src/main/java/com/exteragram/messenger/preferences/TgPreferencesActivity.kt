@@ -44,7 +44,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         CAMERA_FLIP_MODE,
         HIDE_TOP_MENU,
         SHOW_BOTTOM_SEARCH,
-        OPEN_UI_EDITOR,
         SHADOW_UI,
 
         HEADER_MEDIA,
@@ -60,6 +59,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         HEADER_VPN,
         VPN_ENABLE,
         VPN_SUB_URL,
+        VPN_FREE_CHANNEL,
         VPN_SERVER,
         VPN_USER_AGENT,
         VPN_REFRESH,
@@ -74,6 +74,8 @@ class TgPreferencesActivity : BasePreferencesActivity() {
 
         HEADER_DEVICE_OTA,
         SPOOF_DEVICE_MODEL,
+        SPOOF_SYSTEM_VERSION,
+        SPOOF_APP_VERSION,
         OTA_CHECK_NOW,
         OTA_AUTO_CHECK,
         OTA_REPO,
@@ -162,14 +164,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 "Отдельная стеклянная кнопка поиска рядом с вкладками"
             )
         )
-        items.add(
-            uButton(
-                TgItem.OPEN_UI_EDITOR,
-                "Редактор интерфейса (порядок и скрытие)",
-                R.drawable.msg_list,
-                subtext = "Перемещение вкладок, перенос лупы, скрытие кнопок и боковое меню"
-            )
-        )
+
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.TgMediaHeader)))
@@ -242,7 +237,16 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 TgItem.VPN_SUB_URL,
                 LocaleController.getString(R.string.DrawVpnSubUrl),
                 R.drawable.msg_link2,
-                if (TgConfig.vpnSubUrl.isEmpty()) "Не задана" else "Настроена (${DrawGramVpnManager.getCachedNodes().size})"
+                if (TgConfig.vpnSubUrl.isEmpty()) "Не задана (используется канал)" else "Настроена (${DrawGramVpnManager.getCachedNodes().size})"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.VPN_FREE_CHANNEL,
+                "Бесплатный канал (WEB / VLESS)",
+                R.drawable.msg_channel,
+                TgConfig.vpnFreeChannel.ifEmpty { "Не задан" },
+                subtext = "Подтягивает WEB/VLESS-серверы без подписки и меняет заблокированные в фоне"
             )
         )
         val nodes = DrawGramVpnManager.getCachedNodes()
@@ -338,6 +342,24 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 LocaleController.getString(R.string.DrawSpoofDeviceModel),
                 R.drawable.msg2_devices,
                 TgConfig.spoofDeviceModel.ifEmpty { "Default" }
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.SPOOF_SYSTEM_VERSION,
+                "Операционная система (ОС)",
+                R.drawable.msg2_devices,
+                TgConfig.spoofSystemVersion.ifEmpty { "По умолчанию" },
+                subtext = "Например: iOS 18.2, Android 15, Windows 11"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.SPOOF_APP_VERSION,
+                "Версия / мод клиента",
+                R.drawable.msg_edit,
+                TgConfig.spoofAppVersion.ifEmpty { "По умолчанию" },
+                subtext = "Например: 11.5.0 (оригинальный Telegram) или свой мод"
             )
         )
         items.add(
@@ -442,7 +464,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 TgConfig.bottomSearchPosition = if (next) 0 else 2
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface)
             }
-            TgItem.OPEN_UI_EDITOR -> presentFragment(DrawGramUiEditorActivity())
             TgItem.MAX_ROUND_QUALITY -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.maxRoundVideoQuality = !TgConfig.maxRoundVideoQuality
             }
@@ -485,6 +506,21 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                         }
                     }
                 }
+            }
+            TgItem.VPN_FREE_CHANNEL -> showInputDialog(
+                title = "Бесплатный канал (WEB / VLESS)",
+                subtitle = "Ссылка на публичный канал, например https://t.me/s/vless_free_configs",
+                currentValue = TgConfig.vpnFreeChannel
+            ) { value ->
+                val normalized = if (value.startsWith("@")) {
+                    "https://t.me/s/" + value.removePrefix("@")
+                } else if (value.startsWith("https://t.me/") && !value.startsWith("https://t.me/s/")) {
+                    value.replaceFirst("https://t.me/", "https://t.me/s/")
+                } else {
+                    value
+                }
+                TgConfig.vpnFreeChannel = normalized
+                listView?.adapter?.update(true)
             }
             TgItem.VPN_SUB_URL -> DrawGramVpnDialogs.showSubInputDialog(this) {
                 listView?.adapter?.update(true)
@@ -533,6 +569,30 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
                     "Модель применена к соединению (${value.ifEmpty { "по умолчанию" }})."
+                ).show()
+                listView?.adapter?.update(true)
+            }
+            TgItem.SPOOF_SYSTEM_VERSION -> showInputDialog(
+                title = "Операционная система (ОС)",
+                subtitle = "Укажите ОС (например iOS 18.2 или Android 15). Применится после перезапуска.",
+                currentValue = TgConfig.spoofSystemVersion
+            ) { value ->
+                TgConfig.spoofSystemVersion = value
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    "ОС сохранена (${value.ifEmpty { "по умолчанию" }}). Перезапустите клиент."
+                ).show()
+                listView?.adapter?.update(true)
+            }
+            TgItem.SPOOF_APP_VERSION -> showInputDialog(
+                title = "Версия / мод клиента",
+                subtitle = "Укажите версию (например 11.5.0 для оригинала). Применится после перезапуска.",
+                currentValue = TgConfig.spoofAppVersion
+            ) { value ->
+                TgConfig.spoofAppVersion = value
+                BulletinFactory.of(this).createSimpleBulletin(
+                    R.raw.info,
+                    "Версия клиента сохранена (${value.ifEmpty { "по умолчанию" }}). Перезапустите клиент."
                 ).show()
                 listView?.adapter?.update(true)
             }
