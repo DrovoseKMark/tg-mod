@@ -226,12 +226,32 @@ public final class DrawGramOtaUpdater {
         if (tag.equals(BUILT_RELEASE_TAG)) {
             return true;
         }
+        int remoteRun = parseBuildRunNumber(tag);
+        int localRun = parseBuildRunNumber(BUILT_RELEASE_TAG);
+        if (remoteRun > 0 && localRun > 0 && remoteRun <= localRun) {
+            return true;
+        }
         // Do not trust the previously downloaded tag: an earlier build used
         // to remember it before the package installer actually succeeded, so
         // a failed install hid every later OTA offer. Only the tag compiled
         // into the running APK proves the update is installed.
         String buildVer = BuildVars.BUILD_VERSION_STRING;
         return !TextUtils.isEmpty(buildVer) && (tag.equals(buildVer) || tag.equals("v" + buildVer));
+    }
+
+    private static int parseBuildRunNumber(String tag) {
+        if (TextUtils.isEmpty(tag)) {
+            return -1;
+        }
+        int dash = tag.lastIndexOf('-');
+        if (dash < 0 || dash >= tag.length() - 1) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(tag.substring(dash + 1).trim());
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static void showHotPatchDialog(

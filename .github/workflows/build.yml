@@ -115,8 +115,8 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           # The APK must know its own release tag, otherwise OTA offers the same build again.
-          sed -i -E "s|private static final String BUILT_RELEASE_TAG = \"[^\"]*\";|private static final String BUILT_RELEASE_TAG = \"${TAG}\";|" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
-          grep -n "BUILT_RELEASE_TAG" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
+          sed -i -E "s|((private|public|protected)[[:space:]]+)?static[[:space:]]+final[[:space:]]+String[[:space:]]+BUILT_RELEASE_TAG[[:space:]]*=[[:space:]]*\"[^\"]*\";|\1static final String BUILT_RELEASE_TAG = \"${TAG}\";|" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
+          grep -n "BUILT_RELEASE_TAG = \"${TAG}\"" TMessagesProj/src/main/java/com/exteragram/messenger/updater/DrawGramOtaUpdater.java
 
       - name: Build Lite Release APK
         env:
