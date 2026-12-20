@@ -552,13 +552,65 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         contentView.addView(fadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
-        tabsViewWrapper = new FrameLayout(context);
+        tabsViewWrapper = new FrameLayout(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                if (MainTabsUiHelper.isMaterial3NavigationBar() || tabsView == null || floatingSearchButton == null || floatingSearchButton.getVisibility() == View.GONE) {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                    return;
+                }
+                final int width = MeasureSpec.getSize(widthMeasureSpec);
+                final int padL = getPaddingLeft();
+                final int padR = getPaddingRight();
+                final int padT = getPaddingTop();
+                final int padB = getPaddingBottom();
+                final int innerW = Math.max(0, width - padL - padR);
+                final int tabsHeight = dp(MainTabsUiHelper.getTabsViewHeightDp());
+                final int searchSize = tabsHeight;
+                final int overlap = dp(DialogsActivity.MAIN_TABS_MARGIN * 2 - 6);
+                final int maxTabsW = Math.max(0, innerW - searchSize + overlap);
+
+                floatingSearchButton.measure(
+                        MeasureSpec.makeMeasureSpec(searchSize, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(searchSize, MeasureSpec.EXACTLY)
+                );
+                tabsView.measure(
+                        MeasureSpec.makeMeasureSpec(maxTabsW, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(tabsHeight, MeasureSpec.EXACTLY)
+                );
+                setMeasuredDimension(width, Math.max(tabsView.getMeasuredHeight(), searchSize) + padT + padB);
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                if (MainTabsUiHelper.isMaterial3NavigationBar() || tabsView == null || floatingSearchButton == null || floatingSearchButton.getVisibility() == View.GONE) {
+                    super.onLayout(changed, left, top, right, bottom);
+                    return;
+                }
+                final int padL = getPaddingLeft();
+                final int padR = getPaddingRight();
+                final int padB = getPaddingBottom();
+                final int innerW = Math.max(0, (right - left) - padL - padR);
+                final int bottomY = (bottom - top) - padB;
+                final int tabsW = tabsView.getMeasuredWidth();
+                final int tabsH = tabsView.getMeasuredHeight();
+                final int searchW = floatingSearchButton.getMeasuredWidth();
+                final int searchH = floatingSearchButton.getMeasuredHeight();
+                final int overlap = dp(DialogsActivity.MAIN_TABS_MARGIN * 2 - 6);
+                final int groupW = tabsW + searchW - overlap;
+                final int startX = padL + Math.max(0, (innerW - groupW) / 2);
+
+                tabsView.layout(startX, bottomY - tabsH, startX + tabsW, bottomY);
+                final int searchLeft = startX + tabsW - overlap;
+                floatingSearchButton.layout(searchLeft, bottomY - searchH, searchLeft + searchW, bottomY);
+            }
+        };
+        tabsViewWrapper.setClipChildren(false);
         tabsViewWrapper.setOnClickListener(v -> {});
         final boolean material3Nav = MainTabsUiHelper.isMaterial3NavigationBar();
         final int tabsHeightDp = MainTabsUiHelper.getTabsViewHeightDp();
         final int searchRightMarginDp = 6;
-        final int tabsRightReserveDp = material3Nav ? 0 : (tabsHeightDp + searchRightMarginDp - 4);
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, tabsHeightDp, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, tabsRightReserveDp, 0));
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, tabsHeightDp, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
         floatingSearchButton = new ImageView(context);
         floatingSearchButton.setScaleType(ImageView.ScaleType.CENTER);

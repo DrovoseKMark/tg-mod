@@ -52,13 +52,13 @@ public class NotificationsService extends Service {
      * makes it possible to see on the phone whether the service survived the
      * swipe and whether call pushes reach the app.
      */
-    private static final long HEARTBEAT_INTERVAL_MS = 30 * 1000L;
+    private static final long HEARTBEAT_INTERVAL_MS = 15 * 60 * 1000L;
     private static final Handler heartbeatHandler = new Handler(Looper.getMainLooper());
 
     private static final Runnable heartbeatRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!running || !foregroundStarted) {
+            if (!running || !foregroundStarted || !isVpnEnabled()) {
                 heartbeatScheduled = false;
                 return;
             }
@@ -245,7 +245,12 @@ public class NotificationsService extends Service {
             // Refresh the notification with the real VPN status.
             updateConnectionDiagnostics();
             startKeepAliveForeground(vpnEnabled, false);
-            scheduleHeartbeat();
+            if (vpnEnabled) {
+                scheduleHeartbeat();
+            } else {
+                heartbeatScheduled = false;
+                heartbeatHandler.removeCallbacks(heartbeatRunnable);
+            }
         } else {
             foregroundStarted = false;
             heartbeatScheduled = false;
