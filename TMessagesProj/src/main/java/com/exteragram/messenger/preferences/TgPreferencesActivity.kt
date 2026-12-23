@@ -311,6 +311,76 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         )
         items.add(UItem.asShadow(null))
 
+        items.add(UItem.asShadow(null))
+        items.add(UItem.asHeader("Локальные балансы и NFT (только UI)"))
+        items.add(
+            uButton(
+                TgItem.LOCAL_STARS_BALANCE,
+                "Локальный баланс Stars",
+                R.drawable.msg_edit,
+                if (TgConfig.localStarsBalance < 0L) "Реальный" else TgConfig.localStarsBalance.toString(),
+                subtext = "Меняет отображение только на этом устройстве (-1 = реальный)"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.LOCAL_GRAM_BALANCE,
+                "Локальный баланс Gram / TON",
+                R.drawable.msg_edit,
+                TgConfig.localGramBalance.ifEmpty { "Реальный" },
+                subtext = "Визуальное отображение баланса (пусто = реальный)"
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.LOCAL_TON_WALLET,
+                "Локальная активация TON-кошелька",
+                TgConfig.localTonWalletEnabled
+            )
+        )
+        items.add(
+            uCheck(
+                TgItem.LOCAL_NFT_BG,
+                "Локальный NFT-фон сообщений",
+                TgConfig.localNftBgEnabled
+            )
+        )
+        items.add(UItem.asShadow(null))
+        items.add(UItem.asHeader("ИИ-проверка и пересоздание плагинов"))
+        items.add(
+            uButton(
+                TgItem.PLUGIN_AI_PRESET,
+                "Провайдер ИИ",
+                R.drawable.msg_bot,
+                TgConfig.pluginAiPreset,
+                subtext = "OpenAI, OpenRouter, Gemini, DeepSeek, Groq, Ollama или свой"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.PLUGIN_AI_BASE_URL,
+                "API Base URL",
+                R.drawable.msg_link2,
+                TgConfig.pluginAiBaseUrl.ifEmpty { "Не задан" }
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.PLUGIN_AI_API_KEY,
+                "API Key",
+                R.drawable.msg_secret,
+                if (TgConfig.pluginAiApiKey.isEmpty()) "Не задан" else "••••••••"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.PLUGIN_AI_MODEL,
+                "Модель ИИ",
+                R.drawable.msg_edit,
+                TgConfig.pluginAiModel.ifEmpty { "Не задана" }
+            )
+        )
+        items.add(UItem.asShadow(null))
         items.add(UItem.asHeader(LocaleController.getString(R.string.DrawSpoofDeviceHeader)))
         items.add(
             uButton(
