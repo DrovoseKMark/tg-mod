@@ -1,4 +1,4 @@
-﻿package com.exteragram.messenger.ai
+package com.exteragram.messenger.ai
 
 import com.exteragram.messenger.preferences.TgConfig
 import org.json.JSONArray
