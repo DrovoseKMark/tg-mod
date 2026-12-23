@@ -1,4 +1,4 @@
-﻿package com.exteragram.messenger.preferences
+package com.exteragram.messenger.preferences
 
 import android.content.Context
 import android.widget.EditText
