@@ -106,19 +106,7 @@ object TgConfig {
             preferences.edit().putString("vpnFreeChannel", value.trim()).apply()
         }
 
-    @JvmStatic
-    var spoofSystemVersion: String
-        get() = preferences.getString("spoofSystemVersion", "") ?: ""
-        set(value) {
-            preferences.edit().putString("spoofSystemVersion", value.trim()).apply()
-        }
 
-    @JvmStatic
-    var spoofAppVersion: String
-        get() = preferences.getString("spoofAppVersion", "") ?: ""
-        set(value) {
-            preferences.edit().putString("spoofAppVersion", value.trim()).apply()
-        }
 
     @JvmStatic
     var spoofDeviceModel: String
