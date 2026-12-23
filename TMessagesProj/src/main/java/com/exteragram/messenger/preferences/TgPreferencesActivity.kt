@@ -1,4 +1,4 @@
-package com.exteragram.messenger.preferences
+﻿package com.exteragram.messenger.preferences
 
 import android.app.TimePickerDialog
 import android.app.Activity
@@ -74,6 +74,16 @@ class TgPreferencesActivity : BasePreferencesActivity() {
 
         HEADER_DEVICE_OTA,
         SPOOF_DEVICE_MODEL,
+        HEADER_LOCAL_WALLET,
+        LOCAL_STARS_BALANCE,
+        LOCAL_GRAM_BALANCE,
+        LOCAL_TON_WALLET,
+        LOCAL_NFT_BG,
+        HEADER_PLUGIN_AI,
+        PLUGIN_AI_PRESET,
+        PLUGIN_AI_BASE_URL,
+        PLUGIN_AI_API_KEY,
+        PLUGIN_AI_MODEL,
         OTA_CHECK_NOW,
         OTA_AUTO_CHECK,
         OTA_REPO,
@@ -139,14 +149,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             )
         )
         items.add(
-            uButton(
-                TgItem.CAMERA_FLIP_MODE,
-                LocaleController.getString(R.string.DrawCameraFlipMode),
-                R.drawable.msg_camera,
-                getCameraFlipModeLabel()
-            )
-        )
-        items.add(
             uCheck(
                 TgItem.HIDE_TOP_MENU,
                 "Скрыть меню (⋮) в шапке чатов",
@@ -166,30 +168,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.TgMediaHeader)))
-        items.add(
-            uCheck(
-                TgItem.MAX_ROUND_QUALITY,
-                LocaleController.getString(R.string.TgMaxRoundVideoQuality),
-                TgConfig.maxRoundVideoQuality,
-                LocaleController.getString(R.string.TgMaxRoundVideoQualityInfo)
-            )
-        )
-        items.add(
-            uCheck(
-                TgItem.UNLIMITED_ROUND_DURATION,
-                LocaleController.getString(R.string.TgUnlimitedRoundVideoDuration),
-                TgConfig.unlimitedRoundVideoDuration,
-                LocaleController.getString(R.string.TgUnlimitedRoundVideoDurationInfo)
-            )
-        )
-        items.add(
-            uCheck(
-                TgItem.SEAMLESS_CAMERA_SWITCH,
-                LocaleController.getString(R.string.TgSeamlessCameraSwitch),
-                TgConfig.seamlessCameraSwitch,
-                LocaleController.getString(R.string.TgSeamlessCameraSwitchInfo)
-            )
-        )
         items.add(
             uCheck(
                 TgItem.OPTIMIZE_VIDEO_QUALITY,
@@ -550,6 +528,65 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                     R.raw.info,
                     "Модель применена к соединению (${value.ifEmpty { "по умолчанию" }})."
                 ).show()
+                listView?.adapter?.update(true)
+            }
+            TgItem.LOCAL_STARS_BALANCE -> showInputDialog(
+                title = "Локальный баланс Stars",
+                subtitle = "Введите число (или -1 чтобы вернуть реальный баланс)",
+                currentValue = if (TgConfig.localStarsBalance < 0L) "" else TgConfig.localStarsBalance.toString()
+            ) { value ->
+                TgConfig.localStarsBalance = value.toLongOrNull() ?: -1L
+                listView?.adapter?.update(true)
+            }
+            TgItem.LOCAL_GRAM_BALANCE -> showInputDialog(
+                title = "Локальный баланс Gram / TON",
+                subtitle = "Введите число (или оставьте пустым для реального баланса)",
+                currentValue = TgConfig.localGramBalance
+            ) { value ->
+                TgConfig.localGramBalance = value
+                listView?.adapter?.update(true)
+            }
+            TgItem.LOCAL_TON_WALLET -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.localTonWalletEnabled = !TgConfig.localTonWalletEnabled
+            }
+            TgItem.LOCAL_NFT_BG -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.localNftBgEnabled = !TgConfig.localNftBgEnabled
+            }
+            TgItem.PLUGIN_AI_PRESET -> {
+                val names = com.exteragram.messenger.ai.PluginAiGuard.PRESETS.map { it.name }.toTypedArray()
+                AlertDialog.Builder(parentActivity ?: return)
+                    .setTitle("Провайдер ИИ")
+                    .setItems(names) { _, which ->
+                        val preset = com.exteragram.messenger.ai.PluginAiGuard.PRESETS[which]
+                        TgConfig.pluginAiPreset = preset.name
+                        if (preset.baseUrl.isNotEmpty()) TgConfig.pluginAiBaseUrl = preset.baseUrl
+                        if (preset.defaultModel.isNotEmpty()) TgConfig.pluginAiModel = preset.defaultModel
+                        listView?.adapter?.update(true)
+                    }
+                    .show()
+            }
+            TgItem.PLUGIN_AI_BASE_URL -> showInputDialog(
+                title = "API Base URL",
+                subtitle = "OpenAI-совместимый URL (например https://openrouter.ai/api/v1)",
+                currentValue = TgConfig.pluginAiBaseUrl
+            ) { value ->
+                TgConfig.pluginAiBaseUrl = value
+                listView?.adapter?.update(true)
+            }
+            TgItem.PLUGIN_AI_API_KEY -> showInputDialog(
+                title = "API Key",
+                subtitle = "Ключ провайдера (для локальной Ollama можно оставить пустым)",
+                currentValue = TgConfig.pluginAiApiKey
+            ) { value ->
+                TgConfig.pluginAiApiKey = value
+                listView?.adapter?.update(true)
+            }
+            TgItem.PLUGIN_AI_MODEL -> showInputDialog(
+                title = "Модель ИИ",
+                subtitle = "Например gpt-4o-mini, gemini-2.5-flash, deepseek-chat",
+                currentValue = TgConfig.pluginAiModel
+            ) { value ->
+                TgConfig.pluginAiModel = value
                 listView?.adapter?.update(true)
             }
             TgItem.OTA_CHECK_NOW -> {
