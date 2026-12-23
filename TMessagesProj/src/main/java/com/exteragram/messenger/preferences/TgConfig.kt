@@ -1,4 +1,4 @@
-package com.exteragram.messenger.preferences
+﻿package com.exteragram.messenger.preferences
 
 import android.app.Activity
 import android.content.SharedPreferences
@@ -38,7 +38,7 @@ object TgConfig {
 
     @JvmStatic
     var maxRoundVideoQuality: Boolean
-        get() = preferences.getBoolean("maxRoundVideoQuality", true)
+        get() = true
         set(value) {
             preferences.edit().putBoolean("maxRoundVideoQuality", value).apply()
         }
@@ -52,14 +52,14 @@ object TgConfig {
 
     @JvmStatic
     var unlimitedRoundVideoDuration: Boolean
-        get() = preferences.getBoolean("unlimitedRoundVideoDuration", true)
+        get() = true
         set(value) {
             preferences.edit().putBoolean("unlimitedRoundVideoDuration", value).apply()
         }
 
     @JvmStatic
     var seamlessCameraSwitch: Boolean
-        get() = preferences.getBoolean("seamlessCameraSwitch", true)
+        get() = true
         set(value) {
             preferences.edit().putBoolean("seamlessCameraSwitch", value).apply()
         }
@@ -113,6 +113,69 @@ object TgConfig {
         get() = preferences.getString("spoofDeviceModel", "") ?: ""
         set(value) {
             preferences.edit().putString("spoofDeviceModel", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var localStarsBalance: Long
+        get() = preferences.getLong("localStarsBalance", -1L)
+        set(value) {
+            preferences.edit().putLong("localStarsBalance", value).apply()
+        }
+
+    @JvmStatic
+    var localGramBalance: String
+        get() = preferences.getString("localGramBalance", "") ?: ""
+        set(value) {
+            preferences.edit().putString("localGramBalance", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var localTonWalletEnabled: Boolean
+        get() = preferences.getBoolean("localTonWalletEnabled", false)
+        set(value) {
+            preferences.edit().putBoolean("localTonWalletEnabled", value).apply()
+        }
+
+    @JvmStatic
+    var localNftBgEnabled: Boolean
+        get() = preferences.getBoolean("localNftBgEnabled", false)
+        set(value) {
+            preferences.edit().putBoolean("localNftBgEnabled", value).apply()
+        }
+
+    @JvmStatic
+    var localPhoneNumber: String
+        get() = preferences.getString("localPhoneNumber", "") ?: ""
+        set(value) {
+            preferences.edit().putString("localPhoneNumber", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var pluginAiPreset: String
+        get() = preferences.getString("pluginAiPreset", "OpenRouter") ?: "OpenRouter"
+        set(value) {
+            preferences.edit().putString("pluginAiPreset", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var pluginAiBaseUrl: String
+        get() = preferences.getString("pluginAiBaseUrl", "https://openrouter.ai/api/v1") ?: "https://openrouter.ai/api/v1"
+        set(value) {
+            preferences.edit().putString("pluginAiBaseUrl", value.trim().trimEnd('/')).apply()
+        }
+
+    @JvmStatic
+    var pluginAiApiKey: String
+        get() = preferences.getString("pluginAiApiKey", "") ?: ""
+        set(value) {
+            preferences.edit().putString("pluginAiApiKey", value.trim()).apply()
+        }
+
+    @JvmStatic
+    var pluginAiModel: String
+        get() = preferences.getString("pluginAiModel", "openai/gpt-4o-mini") ?: "openai/gpt-4o-mini"
+        set(value) {
+            preferences.edit().putString("pluginAiModel", value.trim()).apply()
         }
 
     @JvmStatic
@@ -345,6 +408,7 @@ object TgConfig {
     @JvmStatic
     fun isInQuietHoursNow(): Boolean {
         if (!quietHoursEnabled) return false
+        if (!org.telegram.messenger.ApplicationLoader.mainInterfacePaused) return false
         val start = quietHoursStartMinutes
         val end = quietHoursEndMinutes
         if (start == end) return false
