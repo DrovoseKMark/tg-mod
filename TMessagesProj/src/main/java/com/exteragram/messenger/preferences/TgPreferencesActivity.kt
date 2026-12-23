@@ -74,8 +74,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
 
         HEADER_DEVICE_OTA,
         SPOOF_DEVICE_MODEL,
-        SPOOF_SYSTEM_VERSION,
-        SPOOF_APP_VERSION,
         OTA_CHECK_NOW,
         OTA_AUTO_CHECK,
         OTA_REPO,
@@ -346,24 +344,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         )
         items.add(
             uButton(
-                TgItem.SPOOF_SYSTEM_VERSION,
-                "Операционная система (ОС)",
-                R.drawable.msg2_devices,
-                TgConfig.spoofSystemVersion.ifEmpty { "По умолчанию" },
-                subtext = "Например: iOS 18.2, Android 15, Windows 11"
-            )
-        )
-        items.add(
-            uButton(
-                TgItem.SPOOF_APP_VERSION,
-                "Версия / мод клиента",
-                R.drawable.msg_edit,
-                TgConfig.spoofAppVersion.ifEmpty { "По умолчанию" },
-                subtext = "Например: 11.5.0 (оригинальный Telegram) или свой мод"
-            )
-        )
-        items.add(
-            uButton(
                 TgItem.OTA_CHECK_NOW,
                 LocaleController.getString(R.string.DrawOtaCheckNow),
                 R.drawable.msg_download,
@@ -569,30 +549,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.info,
                     "Модель применена к соединению (${value.ifEmpty { "по умолчанию" }})."
-                ).show()
-                listView?.adapter?.update(true)
-            }
-            TgItem.SPOOF_SYSTEM_VERSION -> showInputDialog(
-                title = "Операционная система (ОС)",
-                subtitle = "Укажите ОС (например iOS 18.2 или Android 15). Применится после перезапуска.",
-                currentValue = TgConfig.spoofSystemVersion
-            ) { value ->
-                TgConfig.spoofSystemVersion = value
-                BulletinFactory.of(this).createSimpleBulletin(
-                    R.raw.info,
-                    "ОС сохранена (${value.ifEmpty { "по умолчанию" }}). Перезапустите клиент."
-                ).show()
-                listView?.adapter?.update(true)
-            }
-            TgItem.SPOOF_APP_VERSION -> showInputDialog(
-                title = "Версия / мод клиента",
-                subtitle = "Укажите версию (например 11.5.0 для оригинала). Применится после перезапуска.",
-                currentValue = TgConfig.spoofAppVersion
-            ) { value ->
-                TgConfig.spoofAppVersion = value
-                BulletinFactory.of(this).createSimpleBulletin(
-                    R.raw.info,
-                    "Версия клиента сохранена (${value.ifEmpty { "по умолчанию" }}). Перезапустите клиент."
                 ).show()
                 listView?.adapter?.update(true)
             }
