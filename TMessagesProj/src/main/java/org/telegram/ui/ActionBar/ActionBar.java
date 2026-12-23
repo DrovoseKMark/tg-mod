@@ -1,4 +1,4 @@
-/*
+﻿/*
  * This is the source code of Telegram for Android v. 5.x.x.
  * It is licensed under GNU GPL v. 2 or later.
  * You should have received a copy of the license in this archive (see LICENSE).
@@ -683,7 +683,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         boolean clip = shouldClipChild(child);
         if (clip) {
             canvas.save();
-            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0), getMeasuredWidth(), getMeasuredHeight());
+            canvas.clipRect(0, -getTranslationY() + (getEffectiveStatusBarHeight()), getMeasuredWidth(), getMeasuredHeight());
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
@@ -1147,7 +1147,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionMode, Theme.key_actionBarActionModeDefault, resourcesProvider);
         }
         addView(actionMode, indexOfChild(backButtonImageView));
-        actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+        actionMode.setPadding(0, getEffectiveStatusBarHeight(), 0, 0);
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionMode.getLayoutParams();
         layoutParams.height = LayoutHelper.MATCH_PARENT;
         layoutParams.width = LayoutHelper.MATCH_PARENT;
@@ -1955,11 +1955,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             layoutParams.height = AndroidUtilities.statusBarHeight;
         }
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, getEffectiveStatusBarHeight(), 0, 0);
         }
         ignoreLayoutRequest = false;
 
-        setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + extraHeight);
+        setMeasuredDimension(width, actionBarHeight + (getEffectiveStatusBarHeight()) + extraHeight);
 
         int textLeft;
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
@@ -2090,7 +2090,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        int additionalTop = occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        int additionalTop = getEffectiveStatusBarHeight();
         if (prevWidth != getMeasuredWidth()) {
             prevWidth = getMeasuredWidth();
             checkAvatarContainerWidth(animatorAvatarContainerWidth.isAnimating());
@@ -2371,12 +2371,35 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public void setOccupyStatusBar(boolean value) {
         occupyStatusBar = value;
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, getEffectiveStatusBarHeight(), 0, 0);
         }
     }
 
     public boolean getOccupyStatusBar() {
         return occupyStatusBar;
+    }
+
+    private int getEffectiveStatusBarHeight() {
+        if (!occupyStatusBar) {
+            return 0;
+        }
+        Context context = getContext();
+        if (context instanceof android.app.Activity) {
+            android.view.Window window = ((android.app.Activity) context).getWindow();
+            if (window != null) {
+                int flags = window.getAttributes().flags;
+                if ((flags & android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0) {
+                    return 0;
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    android.view.WindowInsets insets = getRootWindowInsets();
+                    if (insets != null && !insets.isVisible(android.view.WindowInsets.Type.statusBars())) {
+                        return 0;
+                    }
+                }
+            }
+        }
+        return AndroidUtilities.statusBarHeight;
     }
 
     public void setItemsBackgroundColor(int color, boolean isActionMode) {
