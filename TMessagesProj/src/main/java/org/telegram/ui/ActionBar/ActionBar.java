@@ -1486,7 +1486,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionModeTop, Theme.key_actionBarActionModeDefaultTop, resourcesProvider);
             addView(actionModeTop);
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getEffectiveStatusBarHeight();
             layoutParams.width = LayoutHelper.MATCH_PARENT;
             layoutParams.gravity = Gravity.TOP | Gravity.LEFT;
             actionModeTop.setLayoutParams(layoutParams);
@@ -1952,7 +1952,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         ignoreLayoutRequest = true;
         if (actionModeTop != null) {
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getEffectiveStatusBarHeight();
         }
         if (actionMode != null) {
             actionMode.setPadding(0, getEffectiveStatusBarHeight(), 0, 0);
@@ -2379,7 +2379,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return occupyStatusBar;
     }
 
-    private int getEffectiveStatusBarHeight() {
+    public int getEffectiveStatusBarHeight() {
         if (!occupyStatusBar) {
             return 0;
         }
