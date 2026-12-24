@@ -310,8 +310,6 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             )
         )
         items.add(UItem.asShadow(null))
-
-        items.add(UItem.asShadow(null))
         items.add(UItem.asHeader("Локальные балансы и NFT (только UI)"))
         items.add(
             uButton(
@@ -516,8 +514,21 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.VPN_ENABLE -> {
                 val next = !TgConfig.vpnEnabled
                 if (next && TgConfig.vpnSubUrl.isEmpty() && DrawGramVpnManager.getCachedNodes().isEmpty()) {
-                    DrawGramVpnDialogs.showSubInputDialog(this) {
+                    if (TgConfig.vpnFreeChannel.isNotEmpty()) {
+                        TgConfig.vpnEnabled = true
                         listView?.adapter?.update(true)
+                        DrawGramVpnManager.refreshSubscriptionAndPingAsync(
+                            TgConfig.vpnFreeChannel,
+                            enableVpn = true,
+                            saveAsSubUrl = false
+                        ) { _, _, msg ->
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show()
+                            listView?.adapter?.update(true)
+                        }
+                    } else {
+                        DrawGramVpnDialogs.showSubInputDialog(this) {
+                            listView?.adapter?.update(true)
+                        }
                     }
                 } else {
                     TgConfig.vpnEnabled = next
