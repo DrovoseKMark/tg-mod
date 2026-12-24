@@ -7200,6 +7200,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
+        if (com.exteragram.messenger.preferences.TgConfig.getQuietHoursEnabled()) {
+            NotificationsService.reconcileServiceState(this);
+        }
         Choreographer60FpsContent.onApplicationStateChanged();
         int account = currentAccount;
         Utilities.stageQueue.postRunnable(() -> {
@@ -7535,6 +7538,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 4096);
         MediaController.getInstance().setFeedbackView(feedbackView = actionBarLayout.getView(), true);
         ApplicationLoader.mainInterfacePaused = false;
+        if (com.exteragram.messenger.preferences.TgConfig.getQuietHoursEnabled()) {
+            NotificationsService.reconcileServiceState(this);
+        }
         Choreographer60FpsContent.onApplicationStateChanged();
         MessagesController.getInstance(currentAccount).sortDialogs(null);
         showLanguageAlert(false);
