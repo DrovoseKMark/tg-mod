@@ -238,7 +238,7 @@ object DrawGramVpnManager {
         }
         if (running || connecting) return
         if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty() && TgConfig.vpnFreeChannel.isNotEmpty()) {
-            refreshSubscriptionAndPingAsync(TgConfig.vpnFreeChannel, true) { _, _, _ -> }
+            refreshSubscriptionAndPingAsync(TgConfig.vpnFreeChannel, true, saveAsSubUrl = false) { _, _, _ -> }
             return
         }
         if (TgConfig.vpnSubUrl.isEmpty() && getCachedNodes().isEmpty()) {
@@ -338,15 +338,21 @@ object DrawGramVpnManager {
     fun refreshSubscriptionAndPingAsync(
         inputText: String,
         enableVpn: Boolean,
+        saveAsSubUrl: Boolean = true,
         callback: ((Boolean, List<Pair<VlessNode, Int>>, String) -> Unit)
     ) {
         executor.execute {
             try {
                 val trimmed = inputText.trim()
-                if (trimmed.isNotEmpty()) {
-                    TgConfig.vpnSubUrl = trimmed
+                val sourceInput = if (trimmed.isNotEmpty()) {
+                    if (saveAsSubUrl) {
+                        TgConfig.vpnSubUrl = trimmed
+                    }
+                    trimmed
+                } else {
+                    TgConfig.vpnSubUrl.ifEmpty { TgConfig.vpnFreeChannel }
                 }
-                val fetched = fetchOrParseAllNodes(TgConfig.vpnSubUrl)
+                val fetched = fetchOrParseAllNodes(sourceInput)
                 if (fetched.isEmpty()) {
                     AndroidUtilities.runOnUIThread {
                         callback(false, emptyList(), "Не найдено ни одного VLESS-ключа по ссылке или тексту")
@@ -580,17 +586,29 @@ object DrawGramVpnManager {
         return result
     }
 
+    private var lastFreeChannelRefreshMs: Long = 0L
+
     private fun parseUriLines(text: String): List<VlessNode> {
         val result = ArrayList<VlessNode>()
-        val lines = text.split('\n', '\r', ' ', ',', ';')
-        for (rawLine in lines) {
-            val line = rawLine.trim()
-            when {
-                line.startsWith("vless://", ignoreCase = true) -> parseSingleVlessUri(line)?.let { result.add(it) }
+        val unescaped = text
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+        val uriRegex = Regex("""(?:vless|hysteria2|hy2|trojan|vmess)://[^\s"'<>\\]+""", RegexOption.IGNORE_CASE)
+        val matches = uriRegex.findAll(unescaped)
+        for (match in matches) {
+            val line = match.value.trim().trimEnd('.', ',', ';', ')')
+            val parsed = when {
+                line.startsWith("vless://", ignoreCase = true) -> parseSingleVlessUri(line)
                 line.startsWith("hysteria2://", ignoreCase = true) || line.startsWith("hy2://", ignoreCase = true) ->
-                    parseSingleHysteria2Uri(line)?.let { result.add(it) }
-                line.startsWith("trojan://", ignoreCase = true) -> parseSingleTrojanUri(line)?.let { result.add(it) }
-                line.startsWith("vmess://", ignoreCase = true) -> parseSingleVmessUri(line)?.let { result.add(it) }
+                    parseSingleHysteria2Uri(line)
+                line.startsWith("trojan://", ignoreCase = true) -> parseSingleTrojanUri(line)
+                line.startsWith("vmess://", ignoreCase = true) -> parseSingleVmessUri(line)
+                else -> null
+            }
+            if (parsed != null && result.none { it.server == parsed.server && it.port == parsed.port && it.uuid == parsed.uuid && it.password == parsed.password }) {
+                result.add(parsed)
             }
         }
         return result
@@ -1233,7 +1251,21 @@ object DrawGramVpnManager {
             if (!running && !connecting) {
                 FileLog.w("DrawGramVpnManager: VPN enabled but tunnel is down, retrying")
                 connecting = true
-                val ok = startOrRestartInternal(forceRefreshSub = false)
+                var ok = startOrRestartInternal(forceRefreshSub = false)
+                if (!ok && TgConfig.vpnFreeChannel.isNotEmpty() &&
+                    System.currentTimeMillis() - lastFreeChannelRefreshMs > 5 * 60_000L
+                ) {
+                    lastFreeChannelRefreshMs = System.currentTimeMillis()
+                    try {
+                        val fresh = fetchOrParseAllNodes(TgConfig.vpnFreeChannel)
+                        if (fresh.isNotEmpty()) {
+                            saveNodes(fresh)
+                            ok = startOrRestartInternal(forceRefreshSub = false)
+                        }
+                    } catch (e: Throwable) {
+                        FileLog.e("DrawGramVpnManager free channel bg refresh failed", e)
+                    }
+                }
                 connecting = false
                 if (ok) {
                     AndroidUtilities.runOnUIThread { ApplicationLoader.startPushService() }
