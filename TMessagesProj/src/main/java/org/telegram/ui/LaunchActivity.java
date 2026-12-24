@@ -7201,7 +7201,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
         if (com.exteragram.messenger.preferences.TgConfig.getQuietHoursEnabled()) {
-            NotificationsService.reconcileServiceState(this);
+            org.telegram.messenger.NotificationsService.reconcileServiceState(this);
         }
         Choreographer60FpsContent.onApplicationStateChanged();
         int account = currentAccount;
@@ -7539,7 +7539,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         MediaController.getInstance().setFeedbackView(feedbackView = actionBarLayout.getView(), true);
         ApplicationLoader.mainInterfacePaused = false;
         if (com.exteragram.messenger.preferences.TgConfig.getQuietHoursEnabled()) {
-            NotificationsService.reconcileServiceState(this);
+            org.telegram.messenger.NotificationsService.reconcileServiceState(this);
         }
         Choreographer60FpsContent.onApplicationStateChanged();
         MessagesController.getInstance(currentAccount).sortDialogs(null);
