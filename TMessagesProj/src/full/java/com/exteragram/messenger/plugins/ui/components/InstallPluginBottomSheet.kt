@@ -1093,9 +1093,50 @@ class InstallPluginBottomSheet(
                     .setMessage(result)
                     .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 if (rewrite) {
+                    builder.setPositiveButton("В Избранное (.plugin)") { _, _ ->
+                        try {
+                            val baseId = plugin.getId().ifBlank { "plugin" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            val outName = "${baseId}_ai_safe${PluginsConstants.PLUGINS_EXT}"
+                            val outFile = File(activity.cacheDir, outName)
+                            outFile.writeText(result, Charsets.UTF_8)
+                            val selfId = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()
+                            org.telegram.messenger.SendMessagesHelper.prepareSendingDocument(
+                                org.telegram.messenger.AccountInstance.getInstance(currentAccount),
+                                outFile.absolutePath,
+                                outFile.absolutePath,
+                                null,
+                                "Безопасный плагин (ИИ): $outName",
+                                "application/octet-stream",
+                                selfId,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                true,
+                                0,
+                                null,
+                                null,
+                                false
+                            )
+                            android.widget.Toast.makeText(
+                                activity,
+                                "Отправлено в Избранное: $outName",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            dismiss()
+                        } catch (e: Exception) {
+                            android.widget.Toast.makeText(
+                                activity,
+                                "Ошибка отправки: ${e.message}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                     builder.setNeutralButton("Копировать") { _, _ ->
                         AndroidUtilities.addToClipboard(result)
                     }
+                    builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 }
                 builder.show()
             }
