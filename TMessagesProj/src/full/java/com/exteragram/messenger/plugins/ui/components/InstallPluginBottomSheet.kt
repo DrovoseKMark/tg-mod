@@ -225,11 +225,44 @@ class InstallPluginBottomSheet(
             @Suppress("DEPRECATION")
             setPadding(0, 0, 0, AndroidUtilities.navigationBarHeight)
 
+            val aiButtonsRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                val aiCheckBtn = ButtonWithCounterView(activity, false, resourcesProvider).apply {
+                    setRound()
+                    setText("Проверить ИИ", false)
+                    setOnClickListener { runPluginAiAction(activity, rewrite = false) }
+                }
+                val aiRewriteBtn = ButtonWithCounterView(activity, false, resourcesProvider).apply {
+                    setRound()
+                    setText("Пересоздать ИИ", false)
+                    setOnClickListener { runPluginAiAction(activity, rewrite = true) }
+                }
+                addView(
+                    aiCheckBtn,
+                    LinearLayout.LayoutParams(0, dp(40f), 1f).apply {
+                        marginEnd = dp(4f)
+                    }
+                )
+                addView(
+                    aiRewriteBtn,
+                    LinearLayout.LayoutParams(0, dp(40f), 1f).apply {
+                        marginStart = dp(4f)
+                    }
+                )
+            }
+            addView(
+                aiButtonsRow,
+                LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, dp(40f)).apply {
+                    val horizontal = backgroundPaddingLeft + dp(SECTION_GAP)
+                    setMargins(horizontal, dp(10f), horizontal, 0)
+                }
+            )
+
             addView(
                 button,
                 LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, dp(48f)).apply {
                     val horizontal = backgroundPaddingLeft + dp(SECTION_GAP)
-                    setMargins(horizontal, dp(12F), horizontal, dp(SECTION_GAP))
+                    setMargins(horizontal, dp(8f), horizontal, dp(SECTION_GAP))
                 }
             )
             if (!plugin.isEnabled() && !pluginsSafeMode) {
@@ -1027,6 +1060,61 @@ class InstallPluginBottomSheet(
         ).apply {
             onCheckedChange = { enableAfterInstallation = it }
         }
+
+    private fun runPluginAiAction(activity: Activity, rewrite: Boolean) {
+        val file = File(params.filePath)
+        if (!file.exists()) {
+            AlertDialog.Builder(activity, resourcesProvider)
+                .setTitle("ИИ-проверка плагина")
+                .setMessage("Файл плагина не найден.")
+                .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                .show()
+            return
+        }
+        val code = try {
+            file.readText(Charsets.UTF_8)
+        } catch (e: Exception) {
+            AlertDialog.Builder(activity, resourcesProvider)
+                .setTitle("ИИ-проверка плагина")
+                .setMessage("Не удалось прочитать файл: ${e.message}")
+                .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                .show()
+            return
+        }
+        val progress = AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER)
+        progress.setCanCancel(true)
+        progress.show()
+        val description = plugin.getDescription().orEmpty()
+        val callback = object : com.exteragram.messenger.ai.PluginAiGuard.Callback {
+            override fun onSuccess(result: String) {
+                try { progress.dismiss() } catch (_: Throwable) {}
+                val builder = AlertDialog.Builder(activity, resourcesProvider)
+                    .setTitle(if (rewrite) "Пересозданный плагин (ИИ)" else "Результат ИИ-проверки")
+                    .setMessage(result)
+                    .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                if (rewrite) {
+                    builder.setNeutralButton("Копировать") { _, _ ->
+                        AndroidUtilities.addToClipboard(result)
+                    }
+                }
+                builder.show()
+            }
+
+            override fun onError(error: String) {
+                try { progress.dismiss() } catch (_: Throwable) {}
+                AlertDialog.Builder(activity, resourcesProvider)
+                    .setTitle("Ошибка ИИ")
+                    .setMessage(error)
+                    .setPositiveButton(LocaleController.getString(R.string.OK), null)
+                    .show()
+            }
+        }
+        if (rewrite) {
+            com.exteragram.messenger.ai.PluginAiGuard.rewritePluginSafely(code, description, callback)
+        } else {
+            com.exteragram.messenger.ai.PluginAiGuard.analyzePlugin(code, description, callback)
+        }
+    }
 
     private fun openPluginFile() {
         if (installing) {
