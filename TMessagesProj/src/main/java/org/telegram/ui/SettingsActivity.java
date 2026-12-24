@@ -332,6 +332,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                 } else if (id == 2) {
                     presentSettingFragment(new LogoutActivity());
+                } else if (id == 3) {
+                    presentSettingFragment(new com.exteragram.messenger.preferences.TgPreferencesActivity());
                 }
             }
         });
@@ -365,6 +367,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         otherItem = menu.addItem(1, R.drawable.ic_ab_other);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        otherItem.addSubItem(3, R.drawable.msg_settings_old, "VPN DrawGram");
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {
@@ -599,7 +602,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarView.setForUserOrChat(user, avatarDrawable);
         titleView.setText(Emoji.replaceEmoji(UserObject.getUserName(user), titleView.getPaint().getFontMetricsInt(), false));
         final StringBuilder sb = new StringBuilder();
-        if (user != null && !ExteraConfig.getHidePhoneNumber()) {
+        final String localPhone = com.exteragram.messenger.preferences.TgConfig.getLocalPhoneNumber();
+        if (!TextUtils.isEmpty(localPhone)) {
+            sb.append(localPhone);
+        } else if (user != null && !ExteraConfig.getHidePhoneNumber()) {
             sb.append(PhoneFormat.getInstance().format("+" + user.phone));
         }
         final String username = UserObject.getPublicUsername(user);
