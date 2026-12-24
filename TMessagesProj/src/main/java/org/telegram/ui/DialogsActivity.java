@@ -969,7 +969,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else {
                     float s = 1f - 0.05f * (1f - slideFragmentProgress);
                     canvas.translate((-dp(4)) * (1f - slideFragmentProgress), 0);
-                    canvas.scale(s, s, 0, (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + ActionBar.getCurrentActionBarHeight() / 2f);
+                    canvas.scale(s, s, 0, (actionBar.getOccupyStatusBar() ? actionBar.getEffectiveStatusBarHeight() : 0) + ActionBar.getCurrentActionBarHeight() / 2f);
                 }
                 result = super.drawChild(canvas, child, drawingTime);
                 canvas.restore();
@@ -1191,7 +1191,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             if (doneItem != null) {
                 LayoutParams layoutParams = (LayoutParams) doneItem.getLayoutParams();
-                layoutParams.topMargin = actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
+                layoutParams.topMargin = actionBar.getOccupyStatusBar() ? actionBar.getEffectiveStatusBarHeight() : 0;
                 layoutParams.height = ActionBar.getCurrentActionBarHeight();
             }
 
@@ -1722,7 +1722,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (hasOnlySlefStories) {
                 dialogStoriesCell.setTranslationY(-dp(DialogStoriesCell.HEIGHT_IN_DP) + Math.max(scrollYOffset, -getMaxScrollYOffsetWithoutSearch()) - dp(8));
                 dialogStoriesCell.setProgressToCollapse(1f);
-                dialogStoriesCell.setClipTop((int) (AndroidUtilities.statusBarHeight - dialogStoriesCell.getY()));
+                dialogStoriesCell.setClipTop((int) (actionBar.getEffectiveStatusBarHeight() - dialogStoriesCell.getY()));
             }
             containersAlpha = 1f - progressToDialogStoriesCell;
 
@@ -1734,7 +1734,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             rightSlidingDialogProgress = 1f - rightSlidingDialogContainer.openedProgress;
         }
         if (containersAlpha != 1f) {
-            actionBar.getTitlesContainer().setPivotY(AndroidUtilities.statusBarHeight);
+            actionBar.getTitlesContainer().setPivotY(actionBar.getEffectiveStatusBarHeight());
             actionBar.getTitlesContainer().setPivotX(getTitleAnimationPivotX());
             float s = 0.4f + 0.6f * containersAlpha;
             actionBar.getTitlesContainer().setScaleY(s);
@@ -2136,7 +2136,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             ignoreLayout = true;
-            t = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
+            t = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? actionBar.getEffectiveStatusBarHeight() : 0);
             if (hasStories && !actionModeFullyShowed) {
                 t += dp(DialogStoriesCell.HEIGHT_IN_DP);
             }
@@ -14090,7 +14090,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         windowInsetsStateHolder.setInsets(insets);
 
         final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
-        statusBarHeight = systemInsets.top;
+        statusBarHeight = com.exteragram.messenger.preferences.TgConfig.getHideStatusBar() ? 0 : systemInsets.top;
         navigationBarHeight = systemInsets.bottom;
         final int imeInsetHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
         if (this.imeInsetHeight != imeInsetHeight) {
