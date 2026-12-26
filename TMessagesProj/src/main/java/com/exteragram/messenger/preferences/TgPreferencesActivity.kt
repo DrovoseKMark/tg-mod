@@ -560,6 +560,16 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 }
                 TgConfig.vpnFreeChannel = normalized
                 listView?.adapter?.update(true)
+                if (normalized.isNotEmpty()) {
+                    DrawGramVpnManager.refreshSubscriptionAndPingAsync(
+                        normalized,
+                        enableVpn = true,
+                        saveAsSubUrl = false
+                    ) { _, _, msg ->
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show()
+                        listView?.adapter?.update(true)
+                    }
+                }
             }
             TgItem.VPN_SUB_URL -> DrawGramVpnDialogs.showSubInputDialog(this) {
                 listView?.adapter?.update(true)
@@ -572,11 +582,23 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             }
             TgItem.VPN_REFRESH -> {
                 if (TgConfig.vpnSubUrl.isEmpty() && DrawGramVpnManager.getCachedNodes().isEmpty()) {
-                    DrawGramVpnDialogs.showSubInputDialog(this) {
-                        listView?.adapter?.update(true)
+                    if (TgConfig.vpnFreeChannel.isNotEmpty()) {
+                        DrawGramVpnManager.refreshSubscriptionAndPingAsync(
+                            TgConfig.vpnFreeChannel,
+                            enableVpn = TgConfig.vpnEnabled,
+                            saveAsSubUrl = false
+                        ) { _, _, msg ->
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, msg).show()
+                            listView?.adapter?.update(true)
+                        }
+                    } else {
+                        DrawGramVpnDialogs.showSubInputDialog(this) {
+                            listView?.adapter?.update(true)
+                        }
                     }
                 } else {
-                    DrawGramVpnDialogs.refreshWithProgress(this, TgConfig.vpnSubUrl, TgConfig.vpnEnabled) {
+                    val src = TgConfig.vpnSubUrl.ifEmpty { TgConfig.vpnFreeChannel }
+                    DrawGramVpnDialogs.refreshWithProgress(this, src, TgConfig.vpnEnabled) {
                         listView?.adapter?.update(true)
                     }
                 }
