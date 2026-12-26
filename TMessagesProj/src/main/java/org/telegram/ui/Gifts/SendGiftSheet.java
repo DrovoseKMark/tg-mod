@@ -488,6 +488,10 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
         button.setRound();
         setButtonText(false);
         buttonContainer.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.FILL, 10, 10, 10, 10));
+        button.setOnLongClickListener(v -> {
+            com.exteragram.messenger.preferences.DrawGramLocalUi.showLocalPurchaseDialog(getContext(), this::dismiss);
+            return true;
+        });
         button.setOnClickListener(v -> {
             if (button.isLoading()) return;
 
