@@ -14513,7 +14513,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         String text;
                         TLRPC.User user = getMessagesController().getUser(userId);
                         String phoneNumber;
-                        if (user != null && !TextUtils.isEmpty(vcardPhone)) {
+                        String localPhone = (user != null && user.id == UserConfig.getInstance(currentAccount).getClientUserId())
+                                ? com.exteragram.messenger.preferences.TgConfig.getLocalPhoneNumber()
+                                : "";
+                        if (!TextUtils.isEmpty(localPhone)) {
+                            text = localPhone;
+                            phoneNumber = localPhone;
+                        } else if (user != null && !TextUtils.isEmpty(vcardPhone)) {
                             text = PhoneFormat.getInstance().format("+" + vcardPhone);
                             phoneNumber = vcardPhone;
                         } else if (user != null && !TextUtils.isEmpty(user.phone) && !(ExteraConfig.getHidePhoneNumber() && user.id == UserConfig.getInstance(currentAccount).getClientUserId())) {
@@ -17436,7 +17442,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             copyButton = getString(R.string.ProfileCopyUsername);
             copiedText = getString(R.string.UsernameCopied);
         } else if (position == phoneRow) {
-            textToCopy = user.phone;
+            String localPhone = (user != null && user.id == UserConfig.getInstance(currentAccount).getClientUserId())
+                    ? com.exteragram.messenger.preferences.TgConfig.getLocalPhoneNumber()
+                    : "";
+            textToCopy = !TextUtils.isEmpty(localPhone) ? localPhone : user.phone;
             copiedText = getString(R.string.PhoneCopied);
         } else if (position == birthdayRow) {
             textToCopy = UserInfoActivity.birthdayString(userInfo.birthday);
@@ -17536,6 +17545,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else if (position == phoneRow) {
             itemOptions.add(R.drawable.menu_storage_path, getString(R.string.ProfilePhoneEdit), () -> {
                 presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
+            });
+            itemOptions.add(R.drawable.msg_edit, "Изменить локально", () -> {
+                com.exteragram.messenger.preferences.DrawGramLocalUi.showPhoneDialog(getParentActivity(), () -> {
+                    if (listAdapter != null && phoneRow >= 0) {
+                        listAdapter.notifyItemChanged(phoneRow);
+                    }
+                });
             });
         } else if (position == birthdayRow) {
             itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileBirthdayChange), () -> {
