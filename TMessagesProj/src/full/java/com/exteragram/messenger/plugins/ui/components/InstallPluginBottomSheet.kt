@@ -1088,9 +1088,21 @@ class InstallPluginBottomSheet(
         val callback = object : com.exteragram.messenger.ai.PluginAiGuard.Callback {
             override fun onSuccess(result: String) {
                 try { progress.dismiss() } catch (_: Throwable) {}
+                val diffNote = if (rewrite) {
+                    val risky = listOf("exec(", "eval(", "subprocess", "base64", "marshal", "zlib", "socket")
+                    val removed = risky.filter { code.contains(it, ignoreCase = true) && !result.contains(it, ignoreCase = true) }
+                    val summary = if (removed.isNotEmpty()) {
+                        "Удалены подозрительные вызовы: ${removed.joinToString(", ")}\n\n"
+                    } else {
+                        "Строк было: ${code.lines().size} → стало: ${result.lines().size}\n\n"
+                    }
+                    summary + result
+                } else {
+                    result
+                }
                 val builder = AlertDialog.Builder(activity, resourcesProvider)
                     .setTitle(if (rewrite) "Пересозданный плагин (ИИ)" else "Результат ИИ-проверки")
-                    .setMessage(result)
+                    .setMessage(diffNote)
                     .setPositiveButton(LocaleController.getString(R.string.OK), null)
                 if (rewrite) {
                     builder.setPositiveButton("В Избранное (.plugin)") { _, _ ->
