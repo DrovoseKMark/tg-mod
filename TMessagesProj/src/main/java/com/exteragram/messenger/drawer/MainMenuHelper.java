@@ -284,6 +284,16 @@ public class MainMenuHelper {
             }
         }
 
+        if (hasVisibleItems) {
+            options.addGap();
+        }
+        options.add(R.drawable.msg_settings_old, "VPN DrawGram", () -> {
+            if (menuContext.fragment() != null) {
+                menuContext.fragment().presentFragment(new com.exteragram.messenger.preferences.TgPreferencesActivity());
+            }
+        });
+        hasVisibleItems = true;
+
         if (AyuConfig.showGhostToggleInDrawer || AyuConfig.showKillButtonInDrawer) {
             if (hasVisibleItems) {
                 options.addGap();
