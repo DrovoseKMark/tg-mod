@@ -416,6 +416,10 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         starBalanceIconSpan.enableShadow(false);
         starBalanceIconSpan.translate(-dp(3), 0);
         starBalanceIcon.setSpan(starBalanceIconSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        starBalanceTextView.setOnLongClickListener(v -> {
+            com.exteragram.messenger.preferences.DrawGramLocalUi.showStarsDialog(getContext(), this::updateBalance);
+            return true;
+        });
         balanceLayout.addView(starBalanceTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.CENTER, 24, 0, 24, 0));
 
         starBalanceTitleView = new TextView(getContext());
@@ -510,12 +514,14 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
     private void updateBalance() {
         final StarsController s = StarsController.getInstance(currentAccount);
 
+        final long localStars = com.exteragram.messenger.preferences.TgConfig.getLocalStarsBalance();
+        final TL_stars.StarsAmount displayBalance = localStars >= 0L ? TL_stars.StarsAmount.ofStars(localStars) : s.getBalance();
         final SpannableStringBuilder sb = new SpannableStringBuilder();
         sb.append(starBalanceIcon);
-        sb.append(formatStarsAmount(s.getBalance(), 0.66f, ' '));
+        sb.append(formatStarsAmount(displayBalance, 0.66f, ' '));
         starBalanceTextView.setText(sb);
 
-        buyButton.setText(LocaleController.getString(s.getBalance().amount > 0 ? R.string.StarsBuyMore : R.string.StarsBuy), true);
+        buyButton.setText(LocaleController.getString(displayBalance.amount > 0 ? R.string.StarsBuyMore : R.string.StarsBuy), true);
 
         final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getStarsRevenueStats(getUserConfig().getClientUserId());
         updateButtonsLayouts(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
@@ -1048,22 +1054,35 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 amountTextView.setText(loadingString, animated);
                 lastBalance = -1;
             } else {
+                final long localStarsInView = (dialogId == UserConfig.getInstance(currentAccount).getClientUserId())
+                        ? com.exteragram.messenger.preferences.TgConfig.getLocalStarsBalance()
+                        : -1L;
+                final long displayStarsVal = localStarsInView >= 0L ? localStarsInView : balance;
+                final String localGramStr = (dialogId == UserConfig.getInstance(currentAccount).getClientUserId())
+                        ? com.exteragram.messenger.preferences.TgConfig.getLocalGramBalance()
+                        : "";
                 if (withTon) {
                     SpannableStringBuilder ssb = new SpannableStringBuilder();
-                    if (!tonAmount.isZero()) {
+                    if (!TextUtils.isEmpty(localGramStr)) {
+                        ssb.append(replaceStarsWithPlain(true, "⭐️" + localGramStr, 0.62f, refTon));
+                        if (refTon[0] != null) {
+                            refTon[0].setColorKey(Theme.key_telegram_color_text);
+                        }
+                        ssb.append("  ");
+                    } else if (!tonAmount.isZero()) {
                         ssb.append(replaceStarsWithPlain(true, "⭐️" + tonAmount.asFormatString(), 0.62f, refTon));
                         if (refTon[0] != null) {
                             refTon[0].setColorKey(Theme.key_telegram_color_text);
                         }
                         ssb.append("  ");
                     }
-                    ssb.append(replaceStarsWithPlain("⭐️" + LocaleController.formatNumber(balance, ' '), 0.62f, ref));
+                    ssb.append(replaceStarsWithPlain("⭐️" + LocaleController.formatNumber(displayStarsVal, ' '), 0.62f, ref));
                     amountTextView.setText(ssb);
                 } else {
-                    amountTextView.setText(LocaleController.formatNumber(balance, ' '));
+                    amountTextView.setText(LocaleController.formatNumber(displayStarsVal, ' '));
                 }
 
-                lastBalance = balance;
+                lastBalance = displayStarsVal;
             }
         }
 
