@@ -65,6 +65,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         VPN_REFRESH,
         VPN_ROUTE_CALLS,
         VPN_FORCE_TCP_CALLS,
+        VPN_AUTO_ONLY_BLOCKED,
         VPN_ONLY_KEEP_ALIVE,
         VPN_NOTIFICATION_MODE,
         QUIET_HOURS_ENABLE,
@@ -90,6 +91,7 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         OTA_TOKEN,
         EXPORT_SETTINGS,
         IMPORT_SETTINGS,
+        CLEAR_CACHE_FAST,
         SHADOW_INFO
     }
 
@@ -271,6 +273,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
         )
         items.add(
             uCheck(
+                TgItem.VPN_AUTO_ONLY_BLOCKED,
+                "Авто-VPN только при блокировке",
+                TgConfig.vpnAutoOnlyWhenBlocked,
+                "Включает прокси только если прямое соединение с Telegram недоступно"
+            )
+        )
+        items.add(
+            uCheck(
                 TgItem.VPN_ONLY_KEEP_ALIVE,
                 "В фоне держать только VPN",
                 TgConfig.vpnOnlyKeepAlive,
@@ -433,6 +443,14 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                 "Импорт настроек (.json / .extera)",
                 R.drawable.msg_list,
                 subtext = "Перенос настроек из файла экспорта AyuGram, exteraGram или DrawGram"
+            )
+        )
+        items.add(
+            uButton(
+                TgItem.CLEAR_CACHE_FAST,
+                "Очистить кэш в один тап",
+                R.drawable.msg_delete,
+                subtext = "Удаляет временные файлы и кэш без выхода из аккаунта"
             )
         )
         items.add(
@@ -609,6 +627,9 @@ class TgPreferencesActivity : BasePreferencesActivity() {
             TgItem.VPN_FORCE_TCP_CALLS -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.vpnForceTcpCalls = !TgConfig.vpnForceTcpCalls
             }
+            TgItem.VPN_AUTO_ONLY_BLOCKED -> toggleBooleanSettingAndRefresh(item) {
+                TgConfig.vpnAutoOnlyWhenBlocked = !TgConfig.vpnAutoOnlyWhenBlocked
+            }
             TgItem.VPN_ONLY_KEEP_ALIVE -> toggleBooleanSettingAndRefresh(item) {
                 TgConfig.vpnOnlyKeepAlive = !TgConfig.vpnOnlyKeepAlive
                 parentActivity?.let { NotificationsService.reconcileServiceState(it) }
@@ -727,6 +748,33 @@ class TgPreferencesActivity : BasePreferencesActivity() {
                     type = "*/*"
                 }
                 startActivityForResult(intent, AyuSettingsTransfer.REQUEST_IMPORT_SETTINGS)
+            }
+            TgItem.CLEAR_CACHE_FAST -> {
+                val activity = parentActivity ?: return
+                Thread {
+                    var freed = 0L
+                    fun cleanDir(dir: java.io.File?) {
+                        if (dir == null || !dir.exists()) return
+                        dir.listFiles()?.forEach { f ->
+                            if (f.isDirectory) {
+                                cleanDir(f)
+                                f.delete()
+                            } else {
+                                val len = f.length()
+                                if (f.delete()) freed += len
+                            }
+                        }
+                    }
+                    cleanDir(activity.cacheDir)
+                    cleanDir(activity.externalCacheDir)
+                    val mb = freed / (1024.0 * 1024.0)
+                    AndroidUtilities.runOnUIThread {
+                        BulletinFactory.of(this).createSimpleBulletin(
+                            R.raw.info,
+                            String.format(java.util.Locale.US, "Кэш очищен: освобождено %.1f МБ", mb)
+                        ).show()
+                    }
+                }.start()
             }
             else -> Unit
         }
