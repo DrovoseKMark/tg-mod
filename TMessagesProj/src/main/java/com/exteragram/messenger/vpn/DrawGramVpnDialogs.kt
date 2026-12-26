@@ -49,7 +49,11 @@ object DrawGramVpnDialogs {
                     when (which) {
                         0 -> {
                             if (!TgConfig.vpnEnabled && TgConfig.vpnSubUrl.isEmpty() && nodesCount == 0) {
-                                showSubInputDialog(fragment, onUpdated)
+                                if (TgConfig.vpnFreeChannel.isNotEmpty()) {
+                                    refreshWithProgress(fragment, TgConfig.vpnFreeChannel, enableAfter = true, onUpdated = onUpdated)
+                                } else {
+                                    showSubInputDialog(fragment, onUpdated)
+                                }
                             } else {
                                 TgConfig.vpnEnabled = !TgConfig.vpnEnabled
                                 if (TgConfig.vpnEnabled) {
@@ -182,7 +186,12 @@ object DrawGramVpnDialogs {
         } catch (_: Throwable) {
         }
 
-        DrawGramVpnManager.refreshSubscriptionAndPingAsync(inputText, enableAfter) { ok, pinged, message ->
+        val isChannelInput = inputText.trim() == TgConfig.vpnFreeChannel.trim() && TgConfig.vpnSubUrl.isEmpty()
+        DrawGramVpnManager.refreshSubscriptionAndPingAsync(
+            inputText,
+            enableAfter,
+            saveAsSubUrl = !isChannelInput
+        ) { ok, pinged, message ->
             try {
                 if (progress.isShowing) progress.dismiss()
             } catch (_: Throwable) {
@@ -230,7 +239,8 @@ object DrawGramVpnDialogs {
                     }
                 }
                 .setNeutralButton("Обновить пинг") { _, _ ->
-                    refreshWithProgress(fragment, TgConfig.vpnSubUrl, TgConfig.vpnEnabled, onUpdated)
+                    val src = TgConfig.vpnSubUrl.ifEmpty { TgConfig.vpnFreeChannel }
+                    refreshWithProgress(fragment, src, TgConfig.vpnEnabled, onUpdated)
                 }
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .create()
