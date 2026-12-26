@@ -522,7 +522,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setSingleLine();
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
-        subtitleView.setTextIsSelectable(true);
+        subtitleView.setOnLongClickListener(v -> {
+            com.exteragram.messenger.preferences.DrawGramLocalUi.showPhoneDialog(getContext(), this::setInfo);
+            return true;
+        });
         topView.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 168 - 12, 0, 0));
 
         versionView = new TextView(context);
