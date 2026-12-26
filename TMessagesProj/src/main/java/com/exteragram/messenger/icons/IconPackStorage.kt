@@ -69,13 +69,56 @@ object IconPackStorage {
 
     private class IconPackStorageException(val error: IconPackStorageError) : Exception(error.name)
 
+    @Volatile
+    private var bundledInstalled = false
+
     fun getIconPacksDirectory(): File {
-        iconPacksDirectory?.let { return it }
+        iconPacksDirectory?.let {
+            ensureBundledPacksInstalled(it)
+            return it
+        }
         val filesDir = ApplicationLoader.applicationContext.filesDir
         val iconPacksDir = File(filesDir, "icon_packs")
         SimpliFiles.directory(iconPacksDir).create()
+        ensureBundledPacksInstalled(iconPacksDir)
         iconPacksDirectory = iconPacksDir
         return iconPacksDir
+    }
+
+    private fun ensureBundledPacksInstalled(iconPacksDir: File) {
+        if (bundledInstalled) return
+        synchronized(this) {
+            if (bundledInstalled) return
+            try {
+                val targetDir = File(iconPacksDir, "custom.drawgram_liquid_glass")
+                val metaFile = File(targetDir, "metadata.json")
+                if (!metaFile.exists()) {
+                    targetDir.mkdirs()
+                    val canonicalRoot = targetDir.canonicalPath + File.separator
+                    ApplicationLoader.applicationContext.assets.open("icon_packs/liquid_glass.icons").use { input ->
+                        java.util.zip.ZipInputStream(input).use { zis ->
+                            var entry = zis.nextEntry
+                            while (entry != null) {
+                                if (!entry.isDirectory) {
+                                    val outFile = File(targetDir, entry.name)
+                                    if (outFile.canonicalPath.startsWith(canonicalRoot)) {
+                                        outFile.parentFile?.mkdirs()
+                                        outFile.outputStream().use { out -> zis.copyTo(out) }
+                                    }
+                                }
+                                zis.closeEntry()
+                                entry = zis.nextEntry
+                            }
+                        }
+                    }
+                    cachedCustomPacks = null
+                    cachedPacksById.remove("custom.drawgram_liquid_glass")
+                }
+                bundledInstalled = true
+            } catch (e: Throwable) {
+                FileLog.e("Failed to install bundled Liquid Glass icon pack", e)
+            }
+        }
     }
 
     private fun isPlainFileName(path: String): Boolean {
