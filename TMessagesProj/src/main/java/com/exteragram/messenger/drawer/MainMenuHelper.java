@@ -287,7 +287,18 @@ public class MainMenuHelper {
         if (hasVisibleItems) {
             options.addGap();
         }
-        options.add(R.drawable.msg_settings_old, "VPN DrawGram", () -> {
+        String vpnLabel;
+        if (!com.exteragram.messenger.preferences.TgConfig.getVpnEnabled()) {
+            vpnLabel = "VPN DrawGram · выкл";
+        } else if (com.exteragram.messenger.vpn.DrawGramVpnManager.isRunning()) {
+            int ms = com.exteragram.messenger.vpn.DrawGramVpnManager.lastLatencyMs;
+            vpnLabel = ms > 0 ? ("VPN DrawGram · " + ms + " мс") : "VPN DrawGram · вкл";
+        } else if (com.exteragram.messenger.vpn.DrawGramVpnManager.isConnecting()) {
+            vpnLabel = "VPN DrawGram · ...";
+        } else {
+            vpnLabel = "VPN DrawGram";
+        }
+        options.add(R.drawable.msg_settings_old, vpnLabel, () -> {
             if (menuContext.fragment() != null) {
                 menuContext.fragment().presentFragment(new com.exteragram.messenger.preferences.TgPreferencesActivity());
             }
