@@ -244,6 +244,13 @@ object TgConfig {
         }
 
     @JvmStatic
+    var vpnAutoOnlyWhenBlocked: Boolean
+        get() = preferences.getBoolean("vpnAutoOnlyWhenBlocked", false)
+        set(value) {
+            preferences.edit().putBoolean("vpnAutoOnlyWhenBlocked", value).apply()
+        }
+
+    @JvmStatic
     var vpnAutoFailover: Boolean
         get() = preferences.getBoolean("vpnAutoFailover", true)
         set(value) {
