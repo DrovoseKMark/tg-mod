@@ -124,7 +124,9 @@ object DrawGramVpnManager {
                 val rawOutboundJson = obj.optString("rawOutboundJson", "")
                 val server = obj.optString("server", "")
                 val port = obj.optInt("port", 0)
-                if (rawOutboundJson.isEmpty() && (server.isEmpty() || port !in 1..65535)) return null
+                val isTgProxy = protocol == "webproxy" || protocol == "mtproto" || protocol == "socks5"
+                if (!isTgProxy && rawOutboundJson.isEmpty() && (server.isEmpty() || port !in 1..65535)) return null
+                if (isTgProxy && obj.optString("rawUri", "").isEmpty()) return null
                 if (protocol == "vless" && uuid.isEmpty() && rawOutboundJson.isEmpty()) return null
                 val alpnArr = obj.optJSONArray("alpn")
                 val alpnList = ArrayList<String>()
@@ -203,7 +205,7 @@ object DrawGramVpnManager {
     private var watchdogFuture: ScheduledFuture<*>? = null
 
     @JvmStatic
-    fun isRunning(): Boolean = running && socksPort > 0
+    fun isRunning(): Boolean = running
 
     @JvmStatic
     fun isConnecting(): Boolean = connecting
@@ -216,16 +218,16 @@ object DrawGramVpnManager {
         if (connecting) {
             return "Подключение..."
         }
-        if (running && socksPort > 0) {
-            val label = activeNodeName.ifEmpty { TgConfig.vpnLastNodeName.ifEmpty { "VLESS" } }
+        if (running) {
+            val label = activeNodeName.ifEmpty { TgConfig.vpnLastNodeName.ifEmpty { "VPN / Прокси" } }
             val ping = if (lastLatencyMs > 0) " (${lastLatencyMs} мс)" else ""
             return "Подключён: $label$ping"
         }
         if (lastError.isNotEmpty()) {
             return "Ошибка: $lastError"
         }
-        if (getCachedNodes().isEmpty() && TgConfig.vpnSubUrl.isEmpty()) {
-            return "Добавьте подписку или vless://"
+        if (getCachedNodes().isEmpty() && TgConfig.vpnSubUrl.isEmpty() && TgConfig.vpnFreeChannel.isEmpty()) {
+            return "Добавьте подписку, канал или vless://"
         }
         return "Готов к запуску"
     }
@@ -355,22 +357,33 @@ object DrawGramVpnManager {
                 val fetched = fetchOrParseAllNodes(sourceInput)
                 if (fetched.isEmpty()) {
                     AndroidUtilities.runOnUIThread {
-                        callback(false, emptyList(), "Не найдено ни одного VLESS-ключа по ссылке или тексту")
+                        callback(false, emptyList(), "Не найдено ни одного WEB/MTProto/VLESS прокси по ссылке или тексту")
                     }
                     return@execute
                 }
                 saveNodes(fetched)
                 val pinged = ArrayList<Pair<VlessNode, Int>>(fetched.size)
+                var webCount = 0
+                var mtpCount = 0
+                var vlessCount = 0
                 for (node in fetched) {
-                    val latency = measureTcpLatency(node.server, node.port, 2000)
+                    when (node.protocol) {
+                        "webproxy" -> webCount++
+                        "mtproto", "socks5" -> mtpCount++
+                        else -> vlessCount++
+                    }
+                    val host = node.server.substringBefore('/')
+                    val port = if (node.protocol == "webproxy" && node.port <= 0) 443 else node.port
+                    val latency = measureTcpLatency(host, port, 2000)
                     pinged.add(node to latency)
                 }
                 if (enableVpn) {
                     TgConfig.vpnEnabled = true
                     startOrRestartInternal(forceRefreshSub = false)
                 }
+                val details = "WEB: $webCount, MTProto: $mtpCount, VLESS: $vlessCount"
                 AndroidUtilities.runOnUIThread {
-                    callback(true, pinged, "Загружено серверов: ${fetched.size}")
+                    callback(true, pinged, "Загружено: ${fetched.size} ($details)")
                 }
             } catch (e: Throwable) {
                 FileLog.e("DrawGramVpnManager refresh failed", e)
@@ -796,17 +809,89 @@ object DrawGramVpnManager {
         TgConfig.vpnNodesJson = arr.toString()
     }
 
+    private fun isTelegramDirectProxyNode(node: VlessNode): Boolean {
+        return node.protocol == "webproxy" || node.protocol == "mtproto" || node.protocol == "socks5"
+    }
+
+    private fun parseTelegramProxyNodes(rawText: String): List<VlessNode> {
+        val result = ArrayList<Pair<Int, VlessNode>>()
+        val unescaped = rawText
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+        val regex = Regex(
+            """(?:https?://(?:t\.me|telegram\.me|telegram\.dog)/(?:webproxy|proxy|socks)|tg://(?:webproxy|proxy|socks))\?[^\s"'<>\\]+""",
+            RegexOption.IGNORE_CASE
+        )
+        val seen = HashSet<String>()
+        val bypassKeywords = listOf("обход", "белых", "белый", "whitelist", "white", "bypass", "антиблок", "tls", "росси")
+        for (match in regex.findAll(unescaped)) {
+            val link = match.value.trim().trimEnd('.', ',', ';', ')', ']')
+            if (!seen.add(link)) continue
+            val settings = try {
+                ProxySettings.fromUri(Uri.parse(link))
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            if (!settings.isValid) continue
+            val startCtx = (match.range.first - 160).coerceAtLeast(0)
+            val endCtx = (match.range.last + 160).coerceAtMost(unescaped.length)
+            val ctx = unescaped.substring(startCtx, endCtx).lowercase()
+            val hasBypass = bypassKeywords.any { ctx.contains(it) }
+            val (proto, label, baseScore) = when (settings.type) {
+                ProxySettings.Type.WEB -> Triple("webproxy", "WEB", 100)
+                ProxySettings.Type.MTPROTO -> Triple("mtproto", "MTProto", 20)
+                ProxySettings.Type.SOCKS5 -> Triple("socks5", "SOCKS5", 10)
+            }
+            val score = baseScore + if (hasBypass) 60 else 0
+            val host = settings.address.substringBefore('/')
+            val port = if (settings.type == ProxySettings.Type.WEB) 443 else settings.port
+            val tag = if (hasBypass) " [обход]" else ""
+            val name = "$label$tag $host"
+            result.add(
+                score to VlessNode(
+                    name = name,
+                    uuid = "",
+                    server = settings.address,
+                    port = port,
+                    rawUri = link,
+                    protocol = proto,
+                    password = settings.secret
+                )
+            )
+        }
+        return result.sortedByDescending { it.first }.map { it.second }
+    }
+
+    private fun normalizeChannelInputUrl(raw: String): String {
+        val trimmed = raw.trim()
+        return when {
+            trimmed.startsWith("@") -> "https://t.me/s/" + trimmed.removePrefix("@")
+            trimmed.startsWith("https://t.me/", ignoreCase = true) && !trimmed.startsWith("https://t.me/s/", ignoreCase = true) ->
+                trimmed.replaceFirst(Regex("^https://t\\.me/", RegexOption.IGNORE_CASE), "https://t.me/s/")
+            trimmed.startsWith("http://t.me/", ignoreCase = true) && !trimmed.startsWith("http://t.me/s/", ignoreCase = true) ->
+                trimmed.replaceFirst(Regex("^http://t\\.me/", RegexOption.IGNORE_CASE), "https://t.me/s/")
+            else -> trimmed
+        }
+    }
+
     private fun isValidVpnNode(node: VlessNode): Boolean {
+        if (isTelegramDirectProxyNode(node)) {
+            return node.rawUri.isNotBlank() && node.server.isNotBlank()
+        }
         return node.server.isNotBlank() && node.server != "0.0.0.0" && node.port in 1..65535
     }
 
     private fun fetchOrParseAllNodes(input: String): List<VlessNode> {
         val result = ArrayList<VlessNode>()
+        val directProxies = parseTelegramProxyNodes(input)
+        result.addAll(directProxies.filter { isValidVpnNode(it) })
         val direct = parseNodesFromText(input)
         result.addAll(direct.filter { isValidVpnNode(it) })
 
         val urls = input.split('\n', '\r', ' ')
-            .map { it.trim() }
+            .map { normalizeChannelInputUrl(it) }
             .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
 
         for (subUrl in urls) {
@@ -814,6 +899,7 @@ object DrawGramVpnManager {
                 val primaryUa = TgConfig.getSelectedVpnUserAgentValue()
                 val candidatesUa = linkedSetOf(
                     primaryUa,
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
                     "Happ/5.2.0/android",
                     "INCY/1.0 (Android)",
                     "v2rayNG/1.8.29",
@@ -826,16 +912,19 @@ object DrawGramVpnManager {
                     try {
                         val body = httpGetDirect(subUrl, ua)
                         lastBodyPreview = body.trim().take(80).replace("\n", " ")
+                        val tgProxies = parseTelegramProxyNodes(body)
                         val parsed = parseNodesFromText(body)
-                        for (n in parsed) {
+                        for (n in (tgProxies + parsed)) {
                             if (!isValidVpnNode(n)) continue
                             val alreadyPresent = fetchedForUrl.any {
-                                it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password
+                                it.rawUri.isNotEmpty() && it.rawUri == n.rawUri ||
+                                    (it.protocol == n.protocol && it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password)
                             }
                             if (!alreadyPresent) {
                                 fetchedForUrl.add(n)
                             }
                         }
+                        if (tgProxies.isNotEmpty()) break
                     } catch (_: Throwable) {
                     }
                 }
@@ -844,7 +933,11 @@ object DrawGramVpnManager {
                     lastError = "Ответ сервера: $lastBodyPreview"
                 }
                 for (n in fetchedForUrl) {
-                    if (result.none { it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password }) {
+                    if (result.none {
+                            it.rawUri.isNotEmpty() && it.rawUri == n.rawUri ||
+                                (it.protocol == n.protocol && it.server == n.server && it.port == n.port && it.uuid == n.uuid && it.password == n.password)
+                        }
+                    ) {
                         result.add(n)
                     }
                 }
@@ -853,7 +946,18 @@ object DrawGramVpnManager {
                 if (result.isEmpty()) throw e
             }
         }
-        return result
+        return result.sortedByDescending { nodePriority(it) }
+    }
+
+    private fun nodePriority(node: VlessNode): Int {
+        val bypassBonus = if (node.name.contains("обход", ignoreCase = true)) 60 else 0
+        return when (node.protocol) {
+            "webproxy" -> 100 + bypassBonus
+            "vless", "hysteria2", "trojan", "vmess" -> 80 + bypassBonus
+            "mtproto" -> 20 + bypassBonus
+            "socks5" -> 10 + bypassBonus
+            else -> 0
+        }
     }
 
     @JvmStatic
@@ -974,29 +1078,66 @@ object DrawGramVpnManager {
         }
 
         var nodes = if (!forceRefreshSub) getCachedNodes() else emptyList()
-        if (nodes.isEmpty() && TgConfig.vpnSubUrl.isNotEmpty()) {
-            try {
-                nodes = fetchOrParseAllNodes(TgConfig.vpnSubUrl)
-                if (nodes.isNotEmpty()) {
-                    saveNodes(nodes)
-                }
-            } catch (e: Throwable) {
-                lastError = "Подписка недоступна: ${e.message}"
-                if (!forceRefreshSub) {
-                    nodes = getCachedNodes()
+        if (nodes.isEmpty()) {
+            val sourceUrl = TgConfig.vpnSubUrl.ifEmpty { TgConfig.vpnFreeChannel }
+            if (sourceUrl.isNotEmpty()) {
+                try {
+                    nodes = fetchOrParseAllNodes(sourceUrl)
+                    if (nodes.isNotEmpty()) {
+                        saveNodes(nodes)
+                    }
+                } catch (e: Throwable) {
+                    lastError = "Подписка/канал недоступны: ${e.message}"
+                    if (!forceRefreshSub) {
+                        nodes = getCachedNodes()
+                    }
                 }
             }
         }
         if (nodes.isEmpty()) {
-            lastError = "Нет VLESS-серверов"
+            lastError = "Нет доступных WEB/MTProto/VLESS прокси"
             return false
+        }
+
+        val candidates = buildOrderedCandidates(nodes)
+
+        for ((idx, node) in candidates) {
+            if (isTelegramDirectProxyNode(node)) {
+                val proxySettings = try {
+                    ProxySettings.fromUri(Uri.parse(node.rawUri))
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
+                if (!proxySettings.isValid) continue
+                val host = proxySettings.address.substringBefore('/')
+                val port = if (proxySettings.type == ProxySettings.Type.WEB) 443 else proxySettings.port
+                val latency = measureTcpLatency(host, port, 2200)
+                if (latency < 0 && candidates.size > 1 && TgConfig.vpnAutoFailover) {
+                    continue
+                }
+                try {
+                    stopInternal(clearTelegramProxy = false)
+                } catch (_: Throwable) {
+                }
+                applyDirectTelegramProxy(proxySettings)
+                socksPort = 0
+                running = true
+                activeNodeName = node.name
+                lastLatencyMs = latency
+                lastError = ""
+                TgConfig.vpnLastNodeName = node.name
+                if (TgConfig.vpnSelectedIndex >= 0 && TgConfig.vpnSelectedIndex != idx) {
+                    TgConfig.vpnSelectedIndex = idx
+                }
+                scheduleMonitorLoop()
+                return true
+            }
         }
 
         if (!ensureLibboxSetup(context)) {
             return false
         }
 
-        val candidates = buildOrderedCandidates(nodes)
         var desiredPort = if (socksPort > 0 && isPortReusable(socksPort)) socksPort else allocateLocalPort()
         if (desiredPort <= 0) {
             lastError = "Не найден свободный локальный порт"
@@ -1004,6 +1145,7 @@ object DrawGramVpnManager {
         }
 
         for ((idx, node) in candidates) {
+            if (isTelegramDirectProxyNode(node)) continue
             val latency = measureTcpLatency(node.server, node.port, 2200)
             if (latency < 0 && candidates.size > 1 && TgConfig.vpnAutoFailover) {
                 continue
@@ -1048,8 +1190,31 @@ object DrawGramVpnManager {
             }
         }
 
+        val singBoxCandidates = candidates.filterNot { isTelegramDirectProxyNode(it.second) }
+        if (singBoxCandidates.isEmpty()) {
+            val (_, fallbackProxy) = candidates.first()
+            val settings = try {
+                ProxySettings.fromUri(Uri.parse(fallbackProxy.rawUri))
+            } catch (_: Throwable) {
+                null
+            }
+            if (settings != null && settings.isValid) {
+                applyDirectTelegramProxy(settings)
+                socksPort = 0
+                running = true
+                activeNodeName = fallbackProxy.name
+                lastLatencyMs = -1
+                lastError = ""
+                TgConfig.vpnLastNodeName = fallbackProxy.name
+                scheduleMonitorLoop()
+                return true
+            }
+            clearTelegramProxyIfVpnOwned()
+            return false
+        }
+
         // Last resort if all health checks timed out (e.g. slow LTE handshake), try first valid node anyway
-        val (_, fallbackNode) = candidates.first()
+        val (_, fallbackNode) = singBoxCandidates.first()
         val fallbackConfig = buildSingBoxConfigJson(fallbackNode, desiredPort)
         return try {
             Libbox.checkConfig(fallbackConfig)
@@ -1088,9 +1253,13 @@ object DrawGramVpnManager {
             return ordered
         }
         val measured = nodes.mapIndexed { i, node ->
-            val ms = measureTcpLatency(node.server, node.port, 1600)
+            val host = node.server.substringBefore('/')
+            val port = if (node.protocol == "webproxy" && node.port <= 0) 443 else node.port
+            val ms = measureTcpLatency(host, port, 1600)
             Triple(i, node, if (ms > 0) ms else Int.MAX_VALUE)
-        }.sortedBy { it.third }
+        }.sortedWith(compareByDescending<Triple<Int, VlessNode, Int>> {
+            if (it.third < Int.MAX_VALUE) nodePriority(it.second) else -1
+        }.thenBy { it.third })
         return measured.map { it.first to it.second }
     }
 
@@ -1230,10 +1399,31 @@ object DrawGramVpnManager {
                 return@scheduleWithFixedDelay
             }
             val port = socksPort
-            val localOk = port > 0 && measureTcpLatency("127.0.0.1", port, 1500) >= 0
-            if (!localOk) {
-                FileLog.w("DrawGramVpnManager: local SOCKS5 port $port died, restarting sing-box")
-                startOrRestartInternal(forceRefreshSub = false)
+            val ok = if (port > 0) {
+                measureTcpLatency("127.0.0.1", port, 1500) >= 0
+            } else {
+                val prefs = MessagesController.getGlobalMainSettings()
+                val ip = prefs.getString("proxy_ip", "").orEmpty().substringBefore('/')
+                val p = prefs.getInt("proxy_port", 443).let { if (it > 0) it else 443 }
+                ip.isNotEmpty() && measureTcpLatency(ip, p, 2000) >= 0
+            }
+            if (!ok) {
+                FileLog.w("DrawGramVpnManager: active proxy/tunnel died, rotating")
+                var restarted = startOrRestartInternal(forceRefreshSub = false)
+                if (!restarted && TgConfig.vpnFreeChannel.isNotEmpty() &&
+                    System.currentTimeMillis() - lastFreeChannelRefreshMs > 5 * 60_000L
+                ) {
+                    lastFreeChannelRefreshMs = System.currentTimeMillis()
+                    try {
+                        val fresh = fetchOrParseAllNodes(TgConfig.vpnFreeChannel)
+                        if (fresh.isNotEmpty()) {
+                            saveNodes(fresh)
+                            restarted = startOrRestartInternal(forceRefreshSub = false)
+                        }
+                    } catch (e: Throwable) {
+                        FileLog.e("DrawGramVpnManager monitor channel refresh failed", e)
+                    }
+                }
             }
         }, 45, 45, TimeUnit.SECONDS)
     }
@@ -1457,6 +1647,31 @@ object DrawGramVpnManager {
         }
     }
 
+    private fun applyDirectTelegramProxy(settings: ProxySettings) {
+        try {
+            val prefs = MessagesController.getGlobalMainSettings()
+            val editor = prefs.edit()
+            settings.toSharedPreferences(editor)
+            editor
+                .putBoolean("proxy_enabled", true)
+                .putBoolean(PREF_VPN_PROXY_TAG, true)
+                .remove("proxy_auto_disabled")
+                .apply()
+            try {
+                val info = org.telegram.messenger.SharedConfig.ProxyInfo(settings)
+                val stored = com.exteragram.messenger.proxy.ProxyController.getInstance().addProxy(info)
+                com.exteragram.messenger.proxy.ProxyController.getInstance().setCurrentProxy(stored)
+            } catch (_: Throwable) {
+            }
+            ConnectionsManager.setProxySettings(true, settings)
+            AndroidUtilities.runOnUIThread {
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged)
+            }
+        } catch (e: Throwable) {
+            FileLog.e("DrawGramVpnManager applyDirectTelegramProxy failed", e)
+        }
+    }
+
     private fun applyTelegramProxy(port: Int) {
         try {
             val prefs = MessagesController.getGlobalMainSettings()
@@ -1487,12 +1702,13 @@ object DrawGramVpnManager {
             val isStaleLegacyLoopback = "127.0.0.1" == currentIp &&
                 (currentPort == 10808 || currentPort == 10809) &&
                 measureTcpLatency("127.0.0.1", currentPort, 300) <= 0
-            if ("127.0.0.1" == currentIp && (owned || isStaleLegacyLoopback)) {
+            if (owned || ("127.0.0.1" == currentIp && isStaleLegacyLoopback)) {
                 prefs.edit()
                     .putBoolean("proxy_enabled", false)
                     .putBoolean(PREF_VPN_PROXY_TAG, false)
                     .remove("proxy_ip")
                     .remove("proxy_port")
+                    .remove("proxy_secret")
                     .apply()
                 ConnectionsManager.setProxySettings(false, null)
             }
