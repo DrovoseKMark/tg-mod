@@ -685,6 +685,18 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         balanceLayout = card.getBalanceLayout();
         balanceView = card.getBalanceView();
         usdBalanceView = card.getUsdBalanceView();
+        if (balanceView != null) {
+            balanceView.setOnLongClickListener(v -> {
+                com.exteragram.messenger.preferences.DrawGramLocalUi.showGramDialog(getContext(), this::update);
+                return true;
+            });
+        }
+        if (balanceLayout != null) {
+            balanceLayout.setOnLongClickListener(v -> {
+                com.exteragram.messenger.preferences.DrawGramLocalUi.showGramDialog(getContext(), this::update);
+                return true;
+            });
+        }
         card.setCardHolder(UserObject.getUserName(getUserConfig().getCurrentUser()).toUpperCase());
 
         searchButtonsCollapse = 0;
@@ -3462,6 +3474,13 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         updateWalletTopPanel();
         sendButton.setEnabled(wallet.isReady() && wallet.canSend());
         if (!wallet.isReady()) {
+            if (com.exteragram.messenger.preferences.TgConfig.getLocalTonWalletEnabled()
+                    || !TextUtils.isEmpty(com.exteragram.messenger.preferences.TgConfig.getLocalGramBalance())) {
+                sendButton.setEnabled(true);
+                updateBalance(0);
+                card.setCardNumber("UQ-LOCAL-DRAWGRAM-WALLET");
+                return;
+            }
             balanceView.setText(loading(0));
             usdBalanceView.setText(loading(1));
             return;
@@ -3517,7 +3536,8 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         }
         sb.append(gramIcon);
         sb.append(" ");
-        sb.append(WalletCardComponent.formatBalance(nanotons));
+        final String localGram = com.exteragram.messenger.preferences.TgConfig.getLocalGramBalance();
+        sb.append(!TextUtils.isEmpty(localGram) ? localGram : WalletCardComponent.formatBalance(nanotons));
         sb.append(" ");
         int from = sb.length();
         sb.append(LocaleController.getString(R.string.GramCurrency));
