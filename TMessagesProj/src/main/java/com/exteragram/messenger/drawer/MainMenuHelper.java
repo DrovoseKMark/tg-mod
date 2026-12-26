@@ -291,7 +291,7 @@ public class MainMenuHelper {
         if (!com.exteragram.messenger.preferences.TgConfig.getVpnEnabled()) {
             vpnLabel = "VPN DrawGram · выкл";
         } else if (com.exteragram.messenger.vpn.DrawGramVpnManager.isRunning()) {
-            int ms = com.exteragram.messenger.vpn.DrawGramVpnManager.lastLatencyMs;
+            int ms = com.exteragram.messenger.vpn.DrawGramVpnManager.getLastLatencyMs();
             vpnLabel = ms > 0 ? ("VPN DrawGram · " + ms + " мс") : "VPN DrawGram · вкл";
         } else if (com.exteragram.messenger.vpn.DrawGramVpnManager.isConnecting()) {
             vpnLabel = "VPN DrawGram · ...";
